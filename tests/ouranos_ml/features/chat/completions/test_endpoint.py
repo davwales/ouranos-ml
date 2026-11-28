@@ -1,6 +1,6 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import openai
 import pytest
 from fastapi import FastAPI
@@ -310,7 +310,7 @@ def test_completions_endpoint_openapi_when_generated_should_document_json_and_ss
     assert "text/event-stream" in response["content"]
 
 
-_UPSTREAM_REQUEST = httpx.Request("POST", "http://upstream/v1/chat/completions")
+_UPSTREAM_REQUEST = httpx2.Request("POST", "http://upstream/v1/chat/completions")
 
 
 @pytest.mark.asyncio
@@ -343,7 +343,7 @@ async def test_completions_endpoint_when_stream_open_fails_should_return_status_
 async def test_completions_endpoint_when_stream_upstream_404_should_forward_status_and_error(async_client):
     # Arrange
     upstream_body = {"message": "model 'x' not found", "type": "not_found_error", "param": None, "code": None}
-    upstream_response = httpx.Response(404, request=_UPSTREAM_REQUEST)
+    upstream_response = httpx2.Response(404, request=_UPSTREAM_REQUEST)
     mock_client = MagicMock()
     mock_client.chat.completions.create = AsyncMock(
         side_effect=openai.NotFoundError("model 'x' not found", response=upstream_response, body=upstream_body)

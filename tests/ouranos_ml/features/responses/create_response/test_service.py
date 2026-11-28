@@ -1,6 +1,6 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import openai
 import pytest
 
@@ -257,7 +257,7 @@ async def test_open_stream_when_json_schema_requested_should_send_response_forma
 @pytest.mark.asyncio
 async def test_handle_when_upstream_status_error_should_log_and_propagate():
     # Arrange
-    upstream_response = httpx.Response(404, request=httpx.Request("POST", "http://upstream/v1/responses"))
+    upstream_response = httpx2.Response(404, request=httpx2.Request("POST", "http://upstream/v1/responses"))
     error = openai.NotFoundError("model not found", response=upstream_response, body={"message": "model not found"})
     client = MagicMock()
     client.responses.create = AsyncMock(side_effect=error)
@@ -391,14 +391,14 @@ def _failing_client(upstream_events: list, error: Exception) -> MagicMock:
     return client
 
 
-_REQUEST = httpx.Request("POST", "http://upstream/v1/responses")
+_REQUEST = httpx2.Request("POST", "http://upstream/v1/responses")
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("error", "code", "message"),
     [
-        (httpx.ReadError("connection reset"), "server_error", "The LLM backend stream failed (ReadError)"),
+        (httpx2.ReadError("connection reset"), "server_error", "The LLM backend stream failed (ReadError)"),
         (openai.APIError("context overflow", _REQUEST, body=None), "server_error", "context overflow"),
         (openai.APITimeoutError(_REQUEST), "timeout", "Request timed out."),
     ],
@@ -425,7 +425,7 @@ async def test_open_stream_when_stream_fails_midway_should_log_and_end_with_erro
 async def test_open_stream_when_llama_cpp_stream_fails_midway_should_number_error_event_after_backfilled_ones():
     # Arrange
     upstream_events = make_llama_cpp_stream_events()[:4]
-    client = _failing_client(upstream_events, httpx.ReadError("connection reset"))
+    client = _failing_client(upstream_events, httpx2.ReadError("connection reset"))
 
     # Act
     with patch(GET_CLIENT, return_value=client):
@@ -459,7 +459,7 @@ async def test_open_stream_when_modeled_event_malformed_should_skip_it_with_warn
 @pytest.mark.asyncio
 async def test_open_stream_when_upstream_connection_fails_should_raise_before_streaming():
     # Arrange
-    error = openai.APIConnectionError(request=httpx.Request("POST", "http://upstream/v1/responses"))
+    error = openai.APIConnectionError(request=httpx2.Request("POST", "http://upstream/v1/responses"))
     client = MagicMock()
     client.responses.create = AsyncMock(side_effect=error)
 
