@@ -8,11 +8,13 @@ import time
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import PurePosixPath
 from typing import Any
 
 import structlog
 from opentelemetry import metrics
+from PIL import Image
 
 from ouranos_ml.features.images.presets import ModelDefaults, model_id, resolve_defaults
 from ouranos_ml.features.images.schemas import (
@@ -61,6 +63,18 @@ class InitImage:
 
 
 @dataclass(frozen=True)
+class Animation:
+    """An image-to-video model that turns the init image into a clip, returned as an animated image."""
+
+    model: str
+    output_format: str
+    frames: int | None = None
+    fps: int | None = None
+    steps: int | None = None
+    cfg_scale: float | None = None
+
+
+@dataclass(frozen=True)
 class _ResolvedLora:
     """A requested LoRA as SwarmUI knows it."""
 
@@ -78,11 +92,14 @@ class _Generation:
     payload: dict[str, Any]
     messages: AsyncGenerator[dict[str, Any]]
     telemetry: OperationSpan
+    animated: bool = False
 
 
-async def handle(request: ImageRequest, init: InitImage | None = None) -> ImagesResponse:
+async def handle(
+    request: ImageRequest, init: InitImage | None = None, animation: Animation | None = None
+) -> ImagesResponse:
     """Generate the images and return them all at once."""
-    generation = await _open(request, init)
+    generation = await _open(request, init, animation)
     images: list[GeneratedImage] = []
     created = int(time.time())
 
@@ -96,13 +113,15 @@ async def handle(request: ImageRequest, init: InitImage | None = None) -> Images
     return ImagesResponse(created=created, model=generation.model, data=images)
 
 
-async def open_stream(request: ImageRequest, init: InitImage | None = None) -> AsyncGenerator[ImageGenerationEvent]:
+async def open_stream(
+    request: ImageRequest, init: InitImage | None = None, animation: Animation | None = None
+) -> AsyncGenerator[ImageGenerationEvent]:
     """Start the generation eagerly, then return an iterator over its progress events.
 
     Starting eagerly means an unconfigured or unreachable SwarmUI and unknown models or LoRAs raise here, before any
     SSE bytes are sent, so they surface as real HTTP status codes. Later failures become a final ``error`` event.
     """
-    generation = await _open(request, init)
+    generation = await _open(request, init, animation)
     return _stream(generation)
 
 
@@ -117,12 +136,15 @@ async def _stream(generation: _Generation) -> AsyncGenerator[ImageGenerationEven
         yield ErrorEvent(sequence_number=translator.next_sequence(), code=exc.error_type, message=exc.message)
 
 
-async def _open(request: ImageRequest, init: InitImage | None) -> _Generation:
+async def _open(request: ImageRequest, init: InitImage | None, animation: Animation | None) -> _Generation:
     """Resolve the model, its defaults and the LoRAs, then start the generation in a fresh SwarmUI session.
 
-    The generation's span starts here, so the lookups nest under it, and ends when ``_generate`` finishes.
+    The generation's span starts here, so the lookups nest under it, and ends when ``_generate`` finishes. An
+    animation is reported under its video model: the image model is only the base SwarmUI requires and never runs.
     """
-    model = request.model or get_settings().swarmui_default_model
+    image_model = request.model or get_settings().swarmui_default_model
+    model = animation.model if animation else image_model
+    operation = "animate" if animation else "edit" if init else "generate"
 
     logger.info(
         "image generation requested",
@@ -143,21 +165,22 @@ async def _open(request: ImageRequest, init: InitImage | None) -> _Generation:
             "image.stream": bool(request.stream),
             "image.lora_count": len(request.loras),
         },
-        metric_attributes={"image.operation": "edit" if init else "generate"},
+        metric_attributes={"image.operation": operation},
     )
     try:
         with telemetry.activate():
             client = get_swarmui_client()
             session_id = await client.new_session()
-            description, *lora_descriptions = await asyncio.gather(
-                _describe(client, session_id, model),
+            image_description, *lora_descriptions = await asyncio.gather(
+                _describe(client, session_id, image_model),
                 *(_describe(client, session_id, lora.name, subtype="LoRA") for lora in request.loras),
             )
+            description = await _describe(client, session_id, model) if animation else image_description
             loras = [
-                _resolve_lora(lora, found, description)
+                _resolve_lora(lora, found, image_description)
                 for lora, found in zip(request.loras, lora_descriptions, strict=True)
             ]
-            payload = _build_payload(request, model, resolve_defaults(description), loras, init)
+            payload = _build_payload(request, image_model, resolve_defaults(image_description), loras, init, animation)
             messages = await client.open_generation(session_id, payload)
     except BaseException as exc:
         # The HTTP status already counts these, and the requested model name must not become a metric dimension.
@@ -177,6 +200,7 @@ async def _open(request: ImageRequest, init: InitImage | None) -> _Generation:
         payload=payload,
         messages=messages,
         telemetry=telemetry,
+        animated=animation is not None,
     )
 
 
@@ -230,6 +254,7 @@ def _build_payload(
     defaults: ModelDefaults,
     loras: list[_ResolvedLora],
     init: InitImage | None,
+    animation: Animation | None = None,
 ) -> dict[str, Any]:
     """SwarmUI's flat raw input. Precedence: explicit fields, then raw ``params``, then model defaults.
 
@@ -271,6 +296,17 @@ def _build_payload(
         "donotsave": not request.save,
         "nopreviews": not request.previews,
     }
+    if animation:
+        explicit |= {
+            "videomodel": animation.model,
+            "videoformat": animation.output_format,
+            "videoframes": animation.frames,
+            "videofps": animation.fps,
+            "videosteps": animation.steps,
+            "videocfg": animation.cfg_scale,
+            # SwarmUI's API default is the video model's own shape, which would stretch the image.
+            "videoresolution": "Image Aspect, Model Res",
+        }
 
     payload.update({key: value for key, value in explicit.items() if value is not None})
     return payload
@@ -459,6 +495,9 @@ class _Translator:
         params = _image_params(message.get("metadata"))
         width = params.get("width", self._generation.payload.get("width"))
         height = params.get("height", self._generation.payload.get("height"))
+        if self._generation.animated:
+            # The metadata holds the image model's size; the video model picks its own for the clip.
+            width, height = _pixel_size(b64_json) or (width, height)
         self._percents[index] = 1.0
         self._count += 1
 
@@ -496,6 +535,15 @@ class _Translator:
     def _total_percent(self) -> float:
         """Progress across every image, from 0 to 1."""
         return min(1.0, sum(self._percents.values()) / self._expected)
+
+
+def _pixel_size(b64_json: str) -> tuple[int, int] | None:
+    """The size read from an image's header, or ``None`` when Pillow cannot open it."""
+    try:
+        with Image.open(BytesIO(base64.b64decode(b64_json))) as image:
+            return image.size
+    except (ValueError, OSError):
+        return None
 
 
 def _image_params(metadata: object) -> dict[str, Any]:

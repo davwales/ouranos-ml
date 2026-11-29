@@ -9,7 +9,7 @@ from opentelemetry import trace
 from opentelemetry.trace import StatusCode
 
 from ouranos_ml.features.images import generation
-from ouranos_ml.features.images.generation import InitImage, handle, open_stream
+from ouranos_ml.features.images.generation import Animation, InitImage, handle, open_stream
 from ouranos_ml.features.images.schemas import (
     CompletedEvent,
     DoneEvent,
@@ -20,7 +20,9 @@ from ouranos_ml.features.images.schemas import (
 from ouranos_ml.shared.infra.swarmui.errors import SwarmUIError, SwarmUIModelNotFoundError, SwarmUITimeoutError
 from tests.ouranos_ml.shared.factories.images_factories import (
     PNG_B64,
+    VIDEO_MODEL,
     make_generate_images_request,
+    make_image_b64,
     make_lora_description,
     make_model_description,
     make_swarm_error,
@@ -29,6 +31,7 @@ from tests.ouranos_ml.shared.factories.images_factories import (
     make_swarm_progress,
     make_swarm_status,
     make_swarmui_client,
+    make_video_model_description,
 )
 from tests.ouranos_ml.shared.otel_mocks import patch_operation_telemetry
 
@@ -617,6 +620,93 @@ async def test_handle_when_init_image_and_size_given_should_prefer_explicit_size
     assert (_sent_payload(params_client)["width"], _sent_payload(params_client)["height"]) == (640, 640)
 
 
+@pytest.mark.asyncio
+async def test_handle_when_animation_given_should_send_video_params_and_report_video_model():
+    # Arrange
+    client = make_swarmui_client(video_model=make_video_model_description())
+    init = InitImage(image=PNG_B64, width=1024, height=1024, creativity=0)
+    animation = Animation(model=VIDEO_MODEL, output_format="webp", frames=49, fps=24, steps=20, cfg_scale=3.5)
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        response = await handle(make_generate_images_request(), init, animation)
+
+    # Assert
+    payload = _sent_payload(client)
+    assert payload["model"] == "flux-2-klein-9b"
+    assert payload["initimagecreativity"] == 0
+    assert payload["videomodel"] == VIDEO_MODEL
+    assert payload["videoformat"] == "webp"
+    assert (payload["videoframes"], payload["videofps"]) == (49, 24)
+    assert (payload["videosteps"], payload["videocfg"]) == (20, 3.5)
+    assert payload["videoresolution"] == "Image Aspect, Model Res"
+    assert response.model == VIDEO_MODEL
+
+
+@pytest.mark.asyncio
+async def test_handle_when_animation_leaves_options_unset_should_leave_them_to_swarmui():
+    # Arrange
+    client = make_swarmui_client(video_model=make_video_model_description())
+    init = InitImage(image=PNG_B64, width=1024, height=1024, creativity=0)
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        await handle(make_generate_images_request(), init, Animation(model=VIDEO_MODEL, output_format="gif"))
+
+    # Assert
+    payload = _sent_payload(client)
+    assert payload["videoformat"] == "gif"
+    assert not {"videoframes", "videofps", "videosteps", "videocfg"} & payload.keys()
+
+
+@pytest.mark.asyncio
+async def test_handle_when_animation_model_unknown_should_raise_model_not_found_before_generating():
+    # Arrange
+    client = make_swarmui_client()
+    init = InitImage(image=PNG_B64, width=1024, height=1024, creativity=0)
+
+    # Act & Assert
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        with pytest.raises(SwarmUIModelNotFoundError, match=VIDEO_MODEL):
+            await handle(make_generate_images_request(), init, Animation(model=VIDEO_MODEL, output_format="webp"))
+
+    client.open_generation.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_handle_when_animation_given_should_report_the_clips_own_size():
+    # Arrange
+    clip = make_image_b64(96, 64, image_format="WEBP")
+    messages = [make_swarm_image(image=f"data:image/webp;base64,{clip}", width=1024)]
+    client = make_swarmui_client(messages=messages, video_model=make_video_model_description())
+    init = InitImage(image=PNG_B64, width=1024, height=1024, creativity=0)
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        response = await handle(
+            make_generate_images_request(), init, Animation(model=VIDEO_MODEL, output_format="webp")
+        )
+
+    # Assert
+    assert (response.data[0].size, response.data[0].output_format) == ("96x64", "webp")
+
+
+@pytest.mark.asyncio
+async def test_handle_when_animation_is_unreadable_should_fall_back_to_metadata_size():
+    # Arrange
+    client = make_swarmui_client(video_model=make_video_model_description())
+    init = InitImage(image=PNG_B64, width=1024, height=1024, creativity=0)
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        response = await handle(
+            make_generate_images_request(), init, Animation(model=VIDEO_MODEL, output_format="webp")
+        )
+
+    # Assert
+    assert response.data[0].size == "1024x1024"
+
+
 @pytest.fixture
 def telemetry():
     """Record the generation spans in memory and mock the metric instruments."""
@@ -675,6 +765,20 @@ async def test_handle_when_init_image_given_should_record_edit_operation(telemet
     (span,) = telemetry.spans.get_finished_spans()
     assert span.attributes["image.operation"] == "edit"
     telemetry.images.add.assert_called_once_with(1, {**_ATTRIBUTES, "image.operation": "edit"})
+
+
+@pytest.mark.asyncio
+async def test_handle_when_animation_given_should_record_animate_operation_under_video_model(telemetry):
+    # Arrange
+    client = make_swarmui_client(video_model=make_video_model_description())
+    init = InitImage(image=PNG_B64, width=1024, height=1024, creativity=0)
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        await handle(make_generate_images_request(), init, Animation(model=VIDEO_MODEL, output_format="webp"))
+
+    # Assert
+    telemetry.images.add.assert_called_once_with(1, {"image.operation": "animate", "image.model": VIDEO_MODEL})
 
 
 @pytest.mark.asyncio

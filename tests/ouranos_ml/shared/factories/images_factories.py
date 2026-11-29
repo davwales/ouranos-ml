@@ -13,11 +13,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 from PIL import Image
 
+from ouranos_ml.features.images.animate_images.schemas import AnimateImagesRequest
 from ouranos_ml.features.images.edit_images.schemas import EditImagesRequest
 from ouranos_ml.features.images.generate_images.schemas import GenerateImagesRequest
 from ouranos_ml.shared.infra.swarmui.errors import SwarmUIError
 
 PNG_B64 = "iVBORw0KGgo="
+VIDEO_MODEL = "video/wan22_ti2v_5B"
 
 
 def make_generate_images_request(**overrides: Any) -> GenerateImagesRequest:
@@ -46,6 +48,25 @@ def make_edit_images_request(**overrides: Any) -> EditImagesRequest:
     payload: dict[str, Any] = {"prompt": "make it winter", "image": make_image_b64()}
     payload.update(overrides)
     return EditImagesRequest.model_validate(payload)
+
+
+def make_animate_images_request(**overrides: Any) -> AnimateImagesRequest:
+    """Create an AnimateImagesRequest from wire-format fields, animating a 64x48 image by default."""
+    payload: dict[str, Any] = {"prompt": "the fox looks around", "image": make_image_b64(), "model": VIDEO_MODEL}
+    payload.update(overrides)
+    return AnimateImagesRequest.model_validate(payload)
+
+
+def make_video_model_description(**overrides: Any) -> dict[str, Any]:
+    """Create a SwarmUI description of an image-to-video model."""
+    return make_model_description(
+        name=f"{VIDEO_MODEL}.safetensors",
+        architecture="wan-2_2-ti2v-5b",
+        compat_class="wan-22-5b",
+        width=960,
+        height=960,
+        **overrides,
+    )
 
 
 def make_model_description(
@@ -174,10 +195,12 @@ def make_swarmui_client(
     messages: list[dict[str, Any]] | None = None,
     description: dict[str, Any] | None = None,
     loras: Iterable[dict[str, Any]] = (),
+    video_model: dict[str, Any] | None = None,
 ) -> MagicMock:
     """Create a mock ``SwarmUIClient`` that describes ``description`` and ``loras`` and streams ``messages``.
 
     LoRAs are found by their name with or without the extension, as SwarmUI does; others are "Model not found.".
+    Every model name describes as ``description``, except ``VIDEO_MODEL``, which is ``video_model`` or not found.
     """
     model = description or make_model_description()
     loras_by_name = {}
@@ -185,6 +208,10 @@ def make_swarmui_client(
         loras_by_name[lora["name"]] = loras_by_name[lora["name"].rsplit(".", 1)[0]] = lora
 
     async def describe(route: str, session_id: str, *, modelName: str, subtype: str) -> dict[str, Any]:  # noqa: N803
+        if subtype != "LoRA" and modelName == VIDEO_MODEL:
+            if video_model is None:
+                raise SwarmUIError("Model not found.")
+            return {"model": video_model}
         if subtype != "LoRA":
             return {"model": model}
         if modelName not in loras_by_name:

@@ -1,0 +1,26 @@
+info:
+  name: Animate
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/images/animations"
+  body:
+    type: json
+    data: |-
+      {
+        "prompt": "clouds drift slowly across the sky",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAdUlEQVR42u3SMQ0AIAwAQSCdEIYwJgShrTMKEAC5l3D5OuYuutcQAAIECBAgQIAACRAgQIAAAQIESIAAAQIECBAgQAIECBAgQIAAAQIkQIAAAQL0WpF9UXAQIECAAAECBEiAAAECBAgQIEACBAgQIECAAP3eAU3xA4Zk8m7cAAAAAElFTkSuQmCC",
+        "model": "wan2.2_ti2v_5B_fp16",
+        "frames": 49,
+        "outputFormat": "webp",
+        "save": false
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

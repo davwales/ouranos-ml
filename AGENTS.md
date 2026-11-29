@@ -32,13 +32,14 @@ uv run cz bump                # Cut a release: bump the version from commit mess
 - **`src/experiments/`**: model training. An experiment subclasses `BaseExperiment` (an ABC), sets `NAME`, implements `add_arguments()` and `run()`, and is registered by adding its class to `EXPERIMENTS` in `src/experiments/main.py`. Each experiment is an argparse subcommand, and parsed options are passed to its `__init__` as keyword arguments. Training reuses `Model`/`TrainingHarness` from `ouranos_ml.shared.inference`.
 - **`models/`** (repo root): trained artifacts, one versioned directory per model (e.g. `models/plutus-forecasting-v1/` with `model.pth` and `params.json`). Selected by the `MODELS_DIR` and `PLUTUS_FORECAST_MODEL_NAME` settings.
 
-Seven domains, ten operations:
+Seven domains, eleven operations:
 
 | Method | Path | Operation directory (`features/…`) |
 |--------|------|------------------------------------|
 | POST | `/chat/completions` | `chat/completions` |
 | POST | `/embeddings` | `embeddings/create_embeddings` |
 | GET | `/health` | `health/check` |
+| POST | `/images/animations` | `images/animate_images` |
 | POST | `/images/edits` | `images/edit_images` |
 | POST | `/images/generations` | `images/generate_images` |
 | GET | `/images/loras` | `images/list_loras` |
@@ -111,7 +112,7 @@ Placement rules:
   |---|---|
   | `/chat/completions` | Unnamed `data:` chunks, ending in `data: [DONE]` |
   | `/responses` | Named events (`event: <type>`) with `sequence_number`, no `[DONE]` |
-  | `/images/generations`, `/images/edits` | Named events with `sequence_number`, no `[DONE]` |
+  | `/images/generations`, `/images/edits`, `/images/animations` | Named events with `sequence_number`, no `[DONE]` |
 
 - **OpenAPI.** Endpoints that return JSON *or* SSE register with `response_model=None` and document the 200 through `responses={200: {"model": ..., "content": {"text/event-stream": ...}}}`, with event shapes in prose. JSON-only endpoints use the return annotation.
 - **Errors.** Handlers are registered app-wide in `main.py`. Endpoint tests that exercise upstream failures must register the matching handler on their local `app`.
@@ -154,11 +155,12 @@ Behavior that isn't obvious from reading one file.
 
 ### Images (`/images`)
 - A proxy to SwarmUI (`SWARMUI_BASE_URL`; empty → 503 and health `not_configured`), shaped like OpenAI's Images API. Only `prompt` is required. `params` is a raw SwarmUI escape hatch.
-- Generations and edits share one pipeline (`features/images/generation.py`), request base (`ImageRequest`), response (`ImagesResponse`) and stream events (`features/images/schemas.py`). An edit is a generation with an `InitImage`.
+- Generations, edits and animations share one pipeline (`features/images/generation.py`), response (`ImagesResponse`) and stream events (`features/images/schemas.py`). An edit is a generation with an `InitImage`; an animation is an edit at zero creativity with an `Animation`.
 - Defaults, in order of precedence: explicit field, then `params`, then the model default, then SwarmUI's own default. Size comes from the model's standard dimensions; for edits, the image's aspect ratio at the model's standard pixel count (multiples of 16, clamped to the size limits), since SwarmUI stretches the init image to the requested size. Steps and CFG come from `features/images/presets.py`, keyed by `compat_class`. The presets assume distilled checkpoints, and base checkpoints share the same class, so their clients must pass `steps`/`cfg_scale` themselves.
 - Each generation runs in a fresh SwarmUI session, because closing the WebSocket doesn't stop a generation. If a generation doesn't complete, `InterruptAll` fires as an un-awaited background task. Health and the model/LoRA lists instead share one session per client (`call_shared`), because SwarmUI keeps sessions for 31 days. It's renewed once when SwarmUI answers `invalid_session_id` (e.g. after a restart).
 - **Edits** are JSON, not OpenAI's multipart: `image` and `mask` are base64 or data URLs (PNG/JPEG/WebP, checked with Pillow, so bad images are 422s), and the mask must match the image's size. They map to SwarmUI's `initimage`, `maskimage` and `initimagecreativity` (`strength`, SwarmUI default 0.6). SwarmUI masks are white-means-change; a mask with any transparent pixel is treated as OpenAI-style (transparent means change) and its alpha is inverted. Masks are re-encoded as grayscale PNG before sending.
-- **LoRAs** (`loras: [{name, weight?}]`, both endpoints) are looked up with `DescribeModel` (`subtype=LoRA`) alongside the model, so an unknown LoRA is a 404 before headers. The weight defaults to the LoRA's `lora_default_weight`, else 1. A LoRA whose `compat_class` differs from the model's only logs a warning. `GET /images/loras` lists them, and `/images/models` exposes `compat_class` for matching.
+- **Animations** turn an image into a short clip with an image-to-video model (`model`, required; `/images/models` lists them next to the image models). SwarmUI needs an image model as the base, so the default one is sent, but at zero creativity it never runs and the image itself is the first frame. The clip comes back through the same response and events as an animated image (`output_format` `webp` or `gif`, never a video container), so clients handle it like any other image. `frames`, `fps`, `steps` and `cfg_scale` map to SwarmUI's `video*` parameters and default to its choice for the model. `size` is read from the clip, because SwarmUI's metadata holds the image model's size. The response's `model` and the `image.model` metric are the video model; `image.operation` is `animate`.
+- **LoRAs** (`loras: [{name, weight?}]`, generations and edits) are looked up with `DescribeModel` (`subtype=LoRA`) alongside the model, so an unknown LoRA is a 404 before headers. The weight defaults to the LoRA's `lora_default_weight`, else 1. A LoRA whose `compat_class` differs from the model's only logs a warning. `GET /images/loras` lists them, and `/images/models` exposes `compat_class` for matching.
 - Images are always returned inline (`b64_json`). `save=false` sends `donotsave`. `save=true` defers to the SwarmUI user's Save Files setting.
 - Stream events: `image_generation.status` (on stage change), `.progress` (monotonic per-image and total percent, with optional preview), `.completed` (one per image), `.done`, and `error`. Model lookup and the socket open happen before headers, so config, connection and unknown-model or unknown-LoRA failures are still HTTP statuses.
 - SwarmUI reports most errors as HTTP 200 with `{"error": ...}`. Invalid `params` values only fail mid-generation (502 / `error` event).

@@ -1,14 +1,37 @@
 """Wire types the image operations share: common request fields, the OpenAI-style response, and progress events."""
 
+import base64
+import binascii
 import re
+from io import BytesIO
 from typing import Annotated, Any, Literal
+
+from PIL import Image, UnidentifiedImageError
 
 from ouranos_ml.shared.domain.core.base_schema import BaseSchema
 from pydantic import Field, field_validator
 
 _SIZE_PATTERN = re.compile(r"^(\d+)x(\d+)$")
+_INPUT_FORMATS = ("PNG", "JPEG", "WEBP")
 MIN_DIMENSION = 256
 MAX_DIMENSION = 2048
+
+
+def decode_image(data: str) -> Image.Image:
+    """Open a base64 PNG, JPEG or WebP image; only the header is read until the pixels are used."""
+    return Image.open(BytesIO(base64.b64decode(data, validate=True)), formats=_INPUT_FORMATS)
+
+
+def normalize_image(value: str) -> str:
+    """Bare base64 for an input image given as base64 or a data URL; raises ``ValueError`` if it is unreadable."""
+    data = value.split(",", 1)[-1] if value.startswith("data:") else value
+    try:
+        with decode_image(data):
+            pass
+    except (binascii.Error, ValueError, UnidentifiedImageError):
+        raise ValueError("must be a base64-encoded PNG, JPEG or WebP image")
+
+    return data
 
 
 class Lora(BaseSchema):
