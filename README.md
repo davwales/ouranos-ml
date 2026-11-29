@@ -80,6 +80,7 @@ Every merge to `main` publishes `ghcr.io/davwales/ouranos-ml:latest` and `:sha-<
 | GET | `/models` | Lists the models available on the LLM backend |
 | POST | `/images/generations` | Generates images through SwarmUI, streamed (SSE) or not, with optional LoRAs |
 | POST | `/images/edits` | Edits an image (img2img), or only a masked area (inpainting), through SwarmUI |
+| POST | `/images/animations` | Animates an image into a short clip (animated WebP or GIF) with a SwarmUI image-to-video model |
 | GET | `/images/models` | Lists the SwarmUI image models and their defaults |
 | GET | `/images/loras` | Lists the SwarmUI LoRAs that image requests can apply |
 | POST | `/plutus/forecast` | Forecasts prices from 30-point historical sequences |

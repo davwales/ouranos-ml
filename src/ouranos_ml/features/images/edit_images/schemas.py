@@ -1,21 +1,9 @@
 """Wire types for ``POST /images/edits``: an image request plus the image to start from and an optional mask."""
 
-import base64
-import binascii
-from io import BytesIO
 from typing import Self
 
-from PIL import Image, UnidentifiedImageError
-
-from ouranos_ml.features.images.schemas import ImageRequest
+from ouranos_ml.features.images.schemas import ImageRequest, decode_image, normalize_image
 from pydantic import Field, field_validator, model_validator
-
-_FORMATS = ("PNG", "JPEG", "WEBP")
-
-
-def decode_image(data: str) -> Image.Image:
-    """Open a base64 PNG, JPEG or WebP image; only the header is read until the pixels are used."""
-    return Image.open(BytesIO(base64.b64decode(data, validate=True)), formats=_FORMATS)
 
 
 class EditImagesRequest(ImageRequest):
@@ -35,17 +23,7 @@ class EditImagesRequest(ImageRequest):
     @classmethod
     def _validate_image(cls, value: str | None) -> str | None:
         """Accept base64 or a data URL of a readable image, normalized to bare base64."""
-        if value is None:
-            return None
-
-        data = value.split(",", 1)[-1] if value.startswith("data:") else value
-        try:
-            with decode_image(data):
-                pass
-        except (binascii.Error, ValueError, UnidentifiedImageError):
-            raise ValueError("must be a base64-encoded PNG, JPEG or WebP image")
-
-        return data
+        return None if value is None else normalize_image(value)
 
     @model_validator(mode="after")
     def _validate_mask_size(self) -> Self:

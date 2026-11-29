@@ -6,9 +6,9 @@ from io import BytesIO
 from PIL import Image, ImageOps
 
 from ouranos_ml.features.images import generation
-from ouranos_ml.features.images.edit_images.schemas import EditImagesRequest, decode_image
+from ouranos_ml.features.images.edit_images.schemas import EditImagesRequest
 from ouranos_ml.features.images.generation import InitImage
-from ouranos_ml.features.images.schemas import ImageGenerationEvent, ImagesResponse
+from ouranos_ml.features.images.schemas import ImageGenerationEvent, ImagesResponse, decode_image
 
 
 async def handle(request: EditImagesRequest) -> ImagesResponse:
