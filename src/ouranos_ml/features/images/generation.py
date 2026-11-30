@@ -33,7 +33,12 @@ from ouranos_ml.features.images.schemas import (
 )
 from ouranos_ml.shared.domain.core.settings import get_settings
 from ouranos_ml.shared.infra.clients.swarmui_client import SwarmUIClient, get_swarmui_client
-from ouranos_ml.shared.infra.swarmui.errors import SwarmUIError, SwarmUIModelNotFoundError, SwarmUITimeoutError
+from ouranos_ml.shared.infra.swarmui.errors import (
+    SwarmUIError,
+    SwarmUIModelNotFoundError,
+    SwarmUITimeoutError,
+    SwarmUIUnsupportedModelError,
+)
 from ouranos_ml.shared.telemetry import OperationSpan, start_operation
 
 logger = structlog.get_logger(__name__)
@@ -53,13 +58,22 @@ _background_tasks: set[asyncio.Task[None]] = set()
 
 @dataclass(frozen=True)
 class InitImage:
-    """An image to start from (img2img) and an optional white-means-change mask (inpainting), both base64."""
+    """An image to start from and an optional white-means-change mask (inpainting), both base64.
+
+    An edit model is given the image and any ``references`` as reference images, so the prompt is an instruction
+    about them. With a mask or a ``creativity``, and on every other model, the image is redrawn instead (img2img).
+    """
 
     image: str
     width: int
     height: int
     mask: str | None = None
     creativity: float | None = None
+    references: tuple[str, ...] = ()
+
+    def is_redraw(self) -> bool:
+        """Whether the request asks for img2img whatever the model can do."""
+        return self.mask is not None or self.creativity is not None
 
 
 @dataclass(frozen=True)
@@ -155,6 +169,7 @@ async def _open(request: ImageRequest, init: InitImage | None, animation: Animat
         lora_count=len(request.loras),
         init_image=f"{init.width}x{init.height}" if init else None,
         mask=bool(init and init.mask),
+        reference_count=len(init.references) if init else 0,
     )
 
     telemetry = start_operation(
@@ -260,6 +275,10 @@ def _build_payload(
 
     With an init image, the default size follows the image's aspect ratio rather than the model's standard size.
     """
+    by_reference = init is not None and defaults.reference_edits and not init.is_redraw()
+    if init and init.references and not by_reference:
+        raise SwarmUIUnsupportedModelError(f"Model '{model}' cannot edit from reference images")
+
     payload = {key: value for key, value in (request.params or {}).items() if key not in _RESERVED_PARAMS}
 
     default_width, default_height = _fit_init_size(init, defaults) if init else (defaults.width, defaults.height)
@@ -290,7 +309,8 @@ def _build_payload(
         "scheduler": request.scheduler,
         "loras": [lora.name for lora in loras] or None,
         "loraweights": [lora.weight for lora in loras] or None,
-        "initimage": init.image if init else None,
+        "promptimages": [init.image, *init.references] if init and by_reference else None,
+        "initimage": init.image if init and not by_reference else None,
         "initimagecreativity": init.creativity if init else None,
         "maskimage": init.mask if init else None,
         "donotsave": not request.save,

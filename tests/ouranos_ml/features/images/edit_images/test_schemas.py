@@ -66,3 +66,33 @@ def test_edit_images_request_when_shared_fields_given_should_accept_them():
     assert request.dimensions() == (512, 512)
     assert request.loras[0].name == "detail"
     assert request.stream is True
+
+
+def test_edit_images_request_when_reference_images_given_should_store_bare_base64():
+    # Arrange
+    reference = make_image_b64(32, 32)
+
+    # Act
+    request = make_edit_images_request(reference_images=[f"data:image/png;base64,{reference}"])
+
+    # Assert
+    assert request.reference_images == [reference]
+
+
+def test_edit_images_request_when_reference_image_unreadable_should_raise():
+    # Act & Assert
+    with pytest.raises(ValidationError, match="reference_images"):
+        make_edit_images_request(reference_images=["not base64!"])
+
+
+def test_edit_images_request_when_too_many_reference_images_should_raise():
+    # Act & Assert
+    with pytest.raises(ValidationError, match="reference_images"):
+        make_edit_images_request(reference_images=[make_image_b64()] * 6)
+
+
+@pytest.mark.parametrize("redraw", [{"strength": 0.5}, {"mask": make_image_b64(64, 48, mode="L", color=255)}])
+def test_edit_images_request_when_reference_images_combined_with_redraw_should_raise(redraw):
+    # Act & Assert
+    with pytest.raises(ValidationError, match="cannot be combined"):
+        make_edit_images_request(reference_images=[make_image_b64()], **redraw)

@@ -79,7 +79,7 @@ Every merge to `main` publishes `ghcr.io/davwales/ouranos-ml:latest` and `:sha-<
 | POST | `/embeddings` | OpenAI-compatible embeddings |
 | GET | `/models` | Lists the models available on the LLM backend |
 | POST | `/images/generations` | Generates images through SwarmUI, streamed (SSE) or not, with optional LoRAs |
-| POST | `/images/edits` | Edits an image (img2img), or only a masked area (inpainting), through SwarmUI |
+| POST | `/images/edits` | Edits an image by instruction with optional reference images (edit models), or redraws it or a masked area (img2img, inpainting), through SwarmUI |
 | POST | `/images/animations` | Animates an image into a short clip (animated WebP or GIF) with a SwarmUI image-to-video model |
 | GET | `/images/models` | Lists the SwarmUI image models and their defaults |
 | GET | `/images/loras` | Lists the SwarmUI LoRAs that image requests can apply |

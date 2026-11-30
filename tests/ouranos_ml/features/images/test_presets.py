@@ -25,6 +25,18 @@ def test_resolve_defaults_when_compat_class_known_should_apply_its_preset(compat
     assert (defaults.width, defaults.height) == (896, 1152)
 
 
+@pytest.mark.parametrize(
+    ("compat_class", "expected"),
+    [("flux-2-klein-9b", True), ("flux-2", True), ("z-image", False), ("unknown", False)],
+)
+def test_resolve_defaults_when_compat_class_given_should_tell_edit_models_apart(compat_class, expected):
+    # Act
+    defaults = resolve_defaults(make_model_description(compat_class=compat_class))
+
+    # Assert
+    assert defaults.reference_edits is expected
+
+
 def test_resolve_defaults_when_description_sparse_should_return_no_defaults():
     # Act
     defaults = resolve_defaults({"compat_class": None})
