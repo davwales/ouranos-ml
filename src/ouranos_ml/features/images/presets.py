@@ -26,6 +26,11 @@ _PRESETS: dict[str, Preset] = {
 }
 
 
+# Edit models take images next to the prompt and follow an instruction about them, which changes exactly what was
+# asked for; every other model can only redraw an image from noise (img2img).
+_REFERENCE_EDIT_CLASSES = frozenset({"flux-2", "flux-2-klein-4b", "flux-2-klein-9b"})
+
+
 @dataclass(frozen=True)
 class ModelDefaults:
     """The defaults applied to a model when a request leaves them out."""
@@ -34,16 +39,19 @@ class ModelDefaults:
     height: int | None
     steps: int | None
     cfg_scale: float | None
+    reference_edits: bool = False
 
 
 def resolve_defaults(description: dict[str, Any]) -> ModelDefaults:
     """Defaults for a model from its SwarmUI description (``DescribeModel`` / ``ListModels`` entry)."""
-    preset = _PRESETS.get(description.get("compat_class") or "")
+    compat_class = description.get("compat_class") or ""
+    preset = _PRESETS.get(compat_class)
     return ModelDefaults(
         width=description.get("standard_width") or None,
         height=description.get("standard_height") or None,
         steps=preset.steps if preset else None,
         cfg_scale=preset.cfg_scale if preset else None,
+        reference_edits=compat_class in _REFERENCE_EDIT_CLASSES,
     )
 
 

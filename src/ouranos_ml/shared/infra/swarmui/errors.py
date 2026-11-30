@@ -35,6 +35,13 @@ class SwarmUIModelNotFoundError(SwarmUIError):
     error_type = "model_not_found"
 
 
+class SwarmUIUnsupportedModelError(SwarmUIError):
+    """The model cannot do what the request asks of it."""
+
+    status_code = 400
+    error_type = "unsupported_model"
+
+
 class SwarmUIInvalidSessionError(SwarmUIError):
     """SwarmUI no longer knows the session (it expired, or SwarmUI restarted)."""
 

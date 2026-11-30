@@ -62,8 +62,26 @@ async def test_open_stream_when_edit_succeeds_should_stream_generation_events():
         events = [event async for event in await open_stream(request)]
 
     # Assert
-    assert _sent_payload(client)["initimage"] == request.image
+    assert _sent_payload(client)["promptimages"] == [request.image]
     assert events[-1].type == "image_generation.done"
+
+
+@pytest.mark.asyncio
+async def test_handle_when_reference_images_given_should_send_them_after_the_image():
+    # Arrange
+    client = make_swarmui_client()
+    reference = make_image_b64(32, 32, color="blue")
+    request = make_edit_images_request(reference_images=[reference])
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        await handle(request)
+
+    # Assert
+    payload = _sent_payload(client)
+    assert payload["promptimages"] == [request.image, reference]
+    assert "initimage" not in payload
+    assert (payload["width"], payload["height"]) == (1184, 880)
 
 
 @pytest.mark.asyncio

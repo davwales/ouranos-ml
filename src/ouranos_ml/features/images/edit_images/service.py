@@ -31,7 +31,14 @@ def _init_image(request: EditImagesRequest) -> InitImage:
         with decode_image(request.mask) as mask_image:
             mask = _to_swarmui_mask(mask_image)
 
-    return InitImage(image=request.image, width=width, height=height, mask=mask, creativity=request.strength)
+    return InitImage(
+        image=request.image,
+        width=width,
+        height=height,
+        mask=mask,
+        creativity=request.strength,
+        references=tuple(request.reference_images),
+    )
 
 
 def _to_swarmui_mask(mask: Image.Image) -> str:

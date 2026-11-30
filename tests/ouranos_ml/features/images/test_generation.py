@@ -17,7 +17,12 @@ from ouranos_ml.features.images.schemas import (
     ProgressEvent,
     StatusEvent,
 )
-from ouranos_ml.shared.infra.swarmui.errors import SwarmUIError, SwarmUIModelNotFoundError, SwarmUITimeoutError
+from ouranos_ml.shared.infra.swarmui.errors import (
+    SwarmUIError,
+    SwarmUIModelNotFoundError,
+    SwarmUITimeoutError,
+    SwarmUIUnsupportedModelError,
+)
 from tests.ouranos_ml.shared.factories.images_factories import (
     PNG_B64,
     VIDEO_MODEL,
@@ -559,9 +564,27 @@ async def test_handle_when_init_image_given_should_send_image_mask_and_creativit
 
 
 @pytest.mark.asyncio
-async def test_handle_when_init_image_without_mask_or_creativity_should_leave_them_to_swarmui():
+async def test_handle_when_init_image_on_edit_model_should_send_it_as_reference_images():
     # Arrange
     client = make_swarmui_client()
+    request = make_generate_images_request()
+    init = InitImage(image="aW1hZ2U=", width=1024, height=1024, references=("cmVm",))
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        await handle(request, init)
+
+    # Assert
+    payload = _sent_payload(client)
+    assert payload["promptimages"] == ["aW1hZ2U=", "cmVm"]
+    assert "initimage" not in payload
+    assert "initimagecreativity" not in payload
+
+
+@pytest.mark.asyncio
+async def test_handle_when_init_image_on_other_model_should_redraw_it():
+    # Arrange
+    client = make_swarmui_client(description=make_model_description(compat_class="stable-diffusion-xl-v1"))
     request = make_generate_images_request()
 
     # Act
@@ -570,8 +593,23 @@ async def test_handle_when_init_image_without_mask_or_creativity_should_leave_th
 
     # Assert
     payload = _sent_payload(client)
+    assert payload["initimage"] == "aW1hZ2U="
+    assert "promptimages" not in payload
     assert "maskimage" not in payload
     assert "initimagecreativity" not in payload
+
+
+@pytest.mark.asyncio
+async def test_handle_when_references_given_on_other_model_should_raise_before_generating():
+    # Arrange
+    client = make_swarmui_client(description=make_model_description(compat_class="stable-diffusion-xl-v1"))
+    init = InitImage(image="aW1hZ2U=", width=1024, height=1024, references=("cmVm",))
+
+    # Act & Assert
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        with pytest.raises(SwarmUIUnsupportedModelError, match="cannot edit from reference images"):
+            await handle(make_generate_images_request(), init)
+    client.open_generation.assert_not_awaited()
 
 
 @pytest.mark.asyncio

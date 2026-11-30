@@ -1,0 +1,26 @@
+info:
+  name: Edit (Instruction)
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{BASE_URL}}/images/edits"
+  body:
+    type: json
+    data: |-
+      {
+        "prompt": "Turn the sky into a starry night and add the building from image 2 on the hill.",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAdUlEQVR42u3SMQ0AIAwAQSCdEIYwJgShrTMKEAC5l3D5OuYuutcQAAIECBAgQIAACRAgQIAAAQIESIAAAQIECBAgQAIECBAgQIAAAQIkQIAAAQL0WpF9UXAQIECAAAECBEiAAAECBAgQIEACBAgQIECAAP3eAU3xA4Zk8m7cAAAAAElFTkSuQmCC",
+        "reference_images": [
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAIAAABqVuVZAAAAdUlEQVR42u3SMQ0AIAwAQSCdEIYwJgShrTMKEAC5l3D5OuYuutcQAAIECBAgQIAACRAgQIAAAQIESIAAAQIECBAgQAIECBAgQIAAAQIkQIAAAQL0WpF9UXAQIECAAAECBEiAAAECBAgQIEACBAgQIECAAP3eAU3xA4Zk8m7cAAAAAElFTkSuQmCC"
+        ],
+        "save": false
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
