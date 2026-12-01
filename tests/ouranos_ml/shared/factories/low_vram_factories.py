@@ -1,4 +1,4 @@
-"""Fakes for single machine mode: the backends it unloads, and the mode itself."""
+"""Fakes for low VRAM mode: the backends it unloads, and the mode itself."""
 
 from collections.abc import Callable
 from unittest.mock import MagicMock
@@ -6,8 +6,8 @@ from unittest.mock import MagicMock
 import httpx
 import pytest
 
-from ouranos_ml.shared.single_machine import coordinator, model_unloading
-from ouranos_ml.shared.single_machine.workload_lock import Workload
+from ouranos_ml.shared.low_vram import coordinator, model_unloading
+from ouranos_ml.shared.low_vram.workload_lock import Workload
 
 LLM_MODELS = [
     {"id": "chat", "status": {"value": "loaded"}},
@@ -46,7 +46,7 @@ def make_llama_router(models: list[dict] | None = None) -> tuple[Callable[[httpx
     return respond, requests
 
 
-def enable_single_machine_mode(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+def enable_low_vram_mode(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Turn the mode on with a fresh coordinator and fake unloaders, and return the log of what gets unloaded."""
     unloaded: list[str] = []
 
@@ -57,7 +57,7 @@ def enable_single_machine_mode(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return unload
 
     swarmui = unloader("swarmui")
-    monkeypatch.setattr(coordinator, "get_settings", lambda: MagicMock(single_machine_mode=True))
+    monkeypatch.setattr(coordinator, "get_settings", lambda: MagicMock(low_vram_mode=True))
     monkeypatch.setattr(coordinator, "_coordinator", coordinator._Coordinator())
     monkeypatch.setattr(
         coordinator,

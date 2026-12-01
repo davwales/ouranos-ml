@@ -8,7 +8,7 @@ from ouranos_ml.features.embeddings.create_embeddings.schemas import (
     Usage,
 )
 from ouranos_ml.shared.infra.clients.llm_client import get_openai_client
-from ouranos_ml.shared.single_machine import Workload, exclusive
+from ouranos_ml.shared.low_vram import Workload, exclusive
 
 logger = structlog.get_logger(__name__)
 

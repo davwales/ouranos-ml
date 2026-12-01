@@ -23,7 +23,7 @@ from ouranos_ml.features.chat.completions.service import (
     handle,
     open_stream,
 )
-from ouranos_ml.shared.single_machine import Workload, exclusive
+from ouranos_ml.shared.low_vram import Workload, exclusive
 from tests.ouranos_ml.shared.factories.chat_factories import (
     make_chat_request,
     make_chunk,
@@ -34,7 +34,7 @@ from tests.ouranos_ml.shared.factories.chat_factories import (
     make_tool_call,
     make_usage_only_chunk,
 )
-from tests.ouranos_ml.shared.factories.single_machine_factories import enable_single_machine_mode
+from tests.ouranos_ml.shared.factories.low_vram_factories import enable_low_vram_mode
 from tests.ouranos_ml.shared.openai_mocks import make_mock_stream
 
 
@@ -835,9 +835,9 @@ async def test_handle_when_no_tool_calls_should_keep_content_and_leave_tool_call
 
 
 @pytest.mark.asyncio
-async def test_open_stream_when_single_machine_mode_should_hold_the_text_turn_until_the_stream_ends(monkeypatch):
+async def test_open_stream_when_low_vram_mode_should_hold_the_text_turn_until_the_stream_ends(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
     mock_client = MagicMock()
     mock_client.chat.completions.create = AsyncMock(return_value=make_mock_stream([make_chunk(delta_content="Hi")]))
     image = asyncio.create_task(_take_turn(Workload.IMAGE))

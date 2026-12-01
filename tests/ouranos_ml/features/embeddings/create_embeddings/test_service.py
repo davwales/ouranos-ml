@@ -7,7 +7,7 @@ from tests.ouranos_ml.shared.factories.embedding_factories import (
     make_embedding_request,
     make_mock_embeddings_client,
 )
-from tests.ouranos_ml.shared.factories.single_machine_factories import enable_single_machine_mode
+from tests.ouranos_ml.shared.factories.low_vram_factories import enable_low_vram_mode
 
 
 @pytest.mark.asyncio
@@ -157,9 +157,9 @@ async def test_handle_when_encoding_format_base64_should_pass_string_through():
 
 
 @pytest.mark.asyncio
-async def test_handle_when_single_machine_mode_should_unload_the_image_models_first(monkeypatch):
+async def test_handle_when_low_vram_mode_should_unload_the_image_models_first(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
 
     # Act
     with patch("ouranos_ml.features.embeddings.create_embeddings.service.get_openai_client") as mock_get:

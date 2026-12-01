@@ -49,7 +49,7 @@ from ouranos_ml.features.chat.completions.schemas import (
     Usage,
 )
 from ouranos_ml.shared.infra.clients.llm_client import get_openai_client
-from ouranos_ml.shared.single_machine import Workload, exclusive_stream
+from ouranos_ml.shared.low_vram import Workload, exclusive_stream
 
 logger = structlog.get_logger(__name__)
 

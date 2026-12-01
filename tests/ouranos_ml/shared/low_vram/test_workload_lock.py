@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from ouranos_ml.shared.single_machine.workload_lock import Workload, WorkloadLock
+from ouranos_ml.shared.low_vram.workload_lock import Workload, WorkloadLock
 
 
 async def _settle() -> None:

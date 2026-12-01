@@ -10,7 +10,7 @@ from tests.ouranos_ml.shared.factories.images_factories import (
     make_swarmui_client,
     make_video_model_description,
 )
-from tests.ouranos_ml.shared.factories.single_machine_factories import enable_single_machine_mode
+from tests.ouranos_ml.shared.factories.low_vram_factories import enable_low_vram_mode
 
 GET_CLIENT = "ouranos_ml.features.images.generation.get_swarmui_client"
 GET_SETTINGS = "ouranos_ml.features.images.generation.get_settings"
@@ -99,9 +99,9 @@ async def test_open_stream_when_animation_succeeds_should_stream_generation_even
 
 
 @pytest.mark.asyncio
-async def test_handle_when_single_machine_mode_should_unload_the_other_models_before_generating(monkeypatch):
+async def test_handle_when_low_vram_mode_should_unload_the_other_models_before_generating(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
     client = make_swarmui_client(video_model=make_video_model_description())
     unloaded_before_swarmui: list[list[str]] = []
 

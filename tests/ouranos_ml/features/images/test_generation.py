@@ -23,7 +23,7 @@ from ouranos_ml.shared.infra.swarmui.errors import (
     SwarmUITimeoutError,
     SwarmUIUnsupportedModelError,
 )
-from ouranos_ml.shared.single_machine import Workload, exclusive
+from ouranos_ml.shared.low_vram import Workload, exclusive
 from tests.ouranos_ml.shared.factories.images_factories import (
     PNG_B64,
     VIDEO_MODEL,
@@ -39,7 +39,7 @@ from tests.ouranos_ml.shared.factories.images_factories import (
     make_swarmui_client,
     make_video_model_description,
 )
-from tests.ouranos_ml.shared.factories.single_machine_factories import enable_single_machine_mode
+from tests.ouranos_ml.shared.factories.low_vram_factories import enable_low_vram_mode
 from tests.ouranos_ml.shared.otel_mocks import patch_operation_telemetry
 
 GET_CLIENT = "ouranos_ml.features.images.generation.get_swarmui_client"
@@ -909,9 +909,9 @@ async def test_handle_when_model_not_found_should_end_span_with_error_and_record
 
 
 @pytest.mark.asyncio
-async def test_handle_when_single_machine_mode_should_unload_the_text_models_before_generating(monkeypatch):
+async def test_handle_when_low_vram_mode_should_unload_the_text_models_before_generating(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
     client = make_swarmui_client()
     unloaded_before_swarmui: list[list[str]] = []
     client.new_session.side_effect = lambda: unloaded_before_swarmui.append(list(unloaded)) or "session-1"
@@ -926,9 +926,9 @@ async def test_handle_when_single_machine_mode_should_unload_the_text_models_bef
 
 
 @pytest.mark.asyncio
-async def test_open_stream_when_single_machine_mode_and_model_unknown_should_give_the_turn_back(monkeypatch):
+async def test_open_stream_when_low_vram_mode_and_model_unknown_should_give_the_turn_back(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
     client = make_swarmui_client()
     client.call.side_effect = SwarmUIError("Model not found.")
 

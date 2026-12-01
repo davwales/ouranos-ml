@@ -4,8 +4,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ouranos_ml.shared.single_machine import Workload, coordinator, exclusive, exclusive_stream
-from tests.ouranos_ml.shared.factories.single_machine_factories import enable_single_machine_mode
+from ouranos_ml.shared.low_vram import Workload, coordinator, exclusive, exclusive_stream
+from tests.ouranos_ml.shared.factories.low_vram_factories import enable_low_vram_mode
 
 
 async def _numbers(closed: list[bool] | None = None) -> AsyncGenerator[int]:
@@ -33,8 +33,8 @@ async def _is_free(workload: Workload) -> bool:
 @pytest.mark.asyncio
 async def test_exclusive_when_mode_is_off_should_not_lock_or_unload(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
-    monkeypatch.setattr(coordinator, "get_settings", lambda: MagicMock(single_machine_mode=False))
+    unloaded = enable_low_vram_mode(monkeypatch)
+    monkeypatch.setattr(coordinator, "get_settings", lambda: MagicMock(low_vram_mode=False))
 
     # Act
     async with exclusive(Workload.TEXT), exclusive(Workload.IMAGE):
@@ -52,7 +52,7 @@ async def test_exclusive_when_mode_is_off_should_not_lock_or_unload(monkeypatch)
 )
 async def test_exclusive_when_first_operation_should_unload_every_other_workload(monkeypatch, workload, expected):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
 
     # Act
     async with exclusive(workload):
@@ -65,7 +65,7 @@ async def test_exclusive_when_first_operation_should_unload_every_other_workload
 @pytest.mark.asyncio
 async def test_exclusive_when_workload_changes_should_unload_only_the_previous_one(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
     async with exclusive(Workload.TEXT):
         pass
     unloaded.clear()
@@ -91,7 +91,7 @@ async def test_exclusive_when_workload_changes_should_unload_only_the_previous_o
 @pytest.mark.asyncio
 async def test_exclusive_when_same_workload_runs_concurrently_should_unload_once(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
     inside = 0
 
     async def run() -> None:
@@ -111,7 +111,7 @@ async def test_exclusive_when_same_workload_runs_concurrently_should_unload_once
 @pytest.mark.asyncio
 async def test_exclusive_when_another_workload_is_running_should_wait_for_it_before_unloading(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
     events: list[str] = []
 
     async def generate_image() -> None:
@@ -134,7 +134,7 @@ async def test_exclusive_when_another_workload_is_running_should_wait_for_it_bef
 @pytest.mark.asyncio
 async def test_exclusive_when_body_raises_should_release_the_lock(monkeypatch):
     # Arrange
-    enable_single_machine_mode(monkeypatch)
+    enable_low_vram_mode(monkeypatch)
 
     # Act
     with pytest.raises(RuntimeError):
@@ -148,7 +148,7 @@ async def test_exclusive_when_body_raises_should_release_the_lock(monkeypatch):
 @pytest.mark.asyncio
 async def test_exclusive_when_cancelled_while_unloading_should_release_and_unload_again_next_time(monkeypatch):
     # Arrange
-    unloaded = enable_single_machine_mode(monkeypatch)
+    unloaded = enable_low_vram_mode(monkeypatch)
     started = asyncio.Event()
 
     async def hang() -> None:
@@ -179,7 +179,7 @@ async def test_exclusive_when_cancelled_while_unloading_should_release_and_unloa
 @pytest.mark.asyncio
 async def test_exclusive_stream_when_stream_is_open_should_hold_the_lock_until_it_is_exhausted(monkeypatch):
     # Arrange
-    enable_single_machine_mode(monkeypatch)
+    enable_low_vram_mode(monkeypatch)
     stream = await exclusive_stream(Workload.TEXT, _open_numbers)
 
     # Act
@@ -195,7 +195,7 @@ async def test_exclusive_stream_when_stream_is_open_should_hold_the_lock_until_i
 @pytest.mark.asyncio
 async def test_exclusive_stream_when_closed_before_it_starts_should_release_the_lock_and_close_the_stream(monkeypatch):
     # Arrange
-    enable_single_machine_mode(monkeypatch)
+    enable_low_vram_mode(monkeypatch)
     closed: list[bool] = []
 
     async def open_numbers() -> AsyncGenerator[int]:
@@ -214,7 +214,7 @@ async def test_exclusive_stream_when_closed_before_it_starts_should_release_the_
 @pytest.mark.asyncio
 async def test_exclusive_stream_when_closed_part_way_should_release_the_lock_and_close_the_stream(monkeypatch):
     # Arrange
-    enable_single_machine_mode(monkeypatch)
+    enable_low_vram_mode(monkeypatch)
     closed: list[bool] = []
 
     async def open_numbers() -> AsyncGenerator[int]:
@@ -235,7 +235,7 @@ async def test_exclusive_stream_when_closed_part_way_should_release_the_lock_and
 @pytest.mark.asyncio
 async def test_exclusive_stream_when_opening_fails_should_release_the_lock(monkeypatch):
     # Arrange
-    enable_single_machine_mode(monkeypatch)
+    enable_low_vram_mode(monkeypatch)
 
     async def fail() -> AsyncGenerator[int]:
         raise RuntimeError("upstream down")
@@ -251,7 +251,7 @@ async def test_exclusive_stream_when_opening_fails_should_release_the_lock(monke
 @pytest.mark.asyncio
 async def test_exclusive_stream_when_stream_fails_should_release_the_lock(monkeypatch):
     # Arrange
-    enable_single_machine_mode(monkeypatch)
+    enable_low_vram_mode(monkeypatch)
 
     async def failing() -> AsyncGenerator[int]:
         yield 1
@@ -273,7 +273,7 @@ async def test_exclusive_stream_when_stream_fails_should_release_the_lock(monkey
 @pytest.mark.asyncio
 async def test_exclusive_stream_when_exception_is_thrown_in_should_release_the_lock(monkeypatch):
     # Arrange
-    enable_single_machine_mode(monkeypatch)
+    enable_low_vram_mode(monkeypatch)
     stream = await exclusive_stream(Workload.TEXT, _open_numbers)
     await anext(stream)
 

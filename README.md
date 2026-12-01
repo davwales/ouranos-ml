@@ -106,7 +106,7 @@ Settings are read from environment variables or a `.env` file in the working dir
 | `SWARMUI_TOKEN` | empty | Sent as the `swarm_token` cookie, for SwarmUI servers that require accounts |
 | `SWARMUI_DEFAULT_MODEL` | `flux-2-klein-9b` | Image model used when a request names none |
 | `SWARMUI_GENERATION_TIMEOUT_SECONDS` | `600.0` | Maximum time for one image generation request |
-| `SINGLE_MACHINE_MODE` | `false` | For an LLM backend and SwarmUI that share one GPU: text, image and video requests take turns, and the models of the others are unloaded when the turn changes |
+| `LOW_VRAM_MODE` | `false` | For an LLM backend and SwarmUI that share a GPU without the VRAM to hold their models at once: text, image and video requests take turns, and the models of the others are unloaded when the turn changes |
 
 OpenTelemetry tracing and metrics are configured with the standard `OTEL_*` environment variables and only apply when the app runs under `opentelemetry-instrument`, as the Docker image does. See `deploy/ouranos-ml.container` for the values used in production and `telemetry.env` for local ones.
 

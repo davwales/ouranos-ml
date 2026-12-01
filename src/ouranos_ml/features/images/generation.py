@@ -39,7 +39,7 @@ from ouranos_ml.shared.infra.swarmui.errors import (
     SwarmUITimeoutError,
     SwarmUIUnsupportedModelError,
 )
-from ouranos_ml.shared.single_machine import Workload, exclusive, exclusive_stream
+from ouranos_ml.shared.low_vram import Workload, exclusive, exclusive_stream
 from ouranos_ml.shared.telemetry import OperationSpan, start_operation
 
 logger = structlog.get_logger(__name__)
@@ -145,7 +145,7 @@ async def open_stream(
 
 
 def _workload(animation: Animation | None) -> Workload:
-    """What single machine mode keeps apart: a video model needs the GPU as much to itself as an image model."""
+    """What low VRAM mode keeps apart: a video model needs the GPU as much to itself as an image model."""
     return Workload.VIDEO if animation else Workload.IMAGE
 
 

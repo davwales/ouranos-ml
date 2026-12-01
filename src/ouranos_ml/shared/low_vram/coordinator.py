@@ -1,6 +1,6 @@
-"""Single machine mode: text, image and video models take turns on a GPU that cannot hold them together.
+"""Low VRAM mode: text, image and video models take turns on a GPU that cannot hold them together.
 
-With ``SINGLE_MACHINE_MODE`` on, every operation that runs a model does so inside ``exclusive`` or
+With ``LOW_VRAM_MODE`` on, every operation that runs a model does so inside ``exclusive`` or
 ``exclusive_stream``, naming its ``Workload``. That does two things:
 
 1. It holds the ``WorkloadLock``, so operations of the same workload run together and other workloads wait until
@@ -19,8 +19,8 @@ from types import TracebackType
 import structlog
 
 from ouranos_ml.shared.domain.core.settings import get_settings
-from ouranos_ml.shared.single_machine.model_unloading import unload_swarmui_models, unload_text_models
-from ouranos_ml.shared.single_machine.workload_lock import Workload, WorkloadLock
+from ouranos_ml.shared.low_vram.model_unloading import unload_swarmui_models, unload_text_models
+from ouranos_ml.shared.low_vram.workload_lock import Workload, WorkloadLock
 
 logger = structlog.get_logger(__name__)
 
@@ -44,7 +44,7 @@ class _Coordinator:
     async def enter(self, workload: Workload) -> None:
         """Wait for the workload's turn and make sure only its models are loaded. Pair with ``leave``."""
         if await self._lock.acquire(workload):
-            logger.info("single machine mode turn taken after waiting", workload=workload)
+            logger.info("low VRAM mode turn taken after waiting", workload=workload)
         try:
             # Requests admitted together all pass through here: the first one unloads, the rest find it done.
             async with self._switching:
@@ -61,7 +61,7 @@ class _Coordinator:
 
     async def _unload_others(self, workload: Workload) -> None:
         leaving = [self._loaded] if self._loaded else [other for other in Workload if other is not workload]
-        logger.info("single machine mode switching workload", workload=workload, previous=self._loaded)
+        logger.info("low VRAM mode switching workload", workload=workload, previous=self._loaded)
         # A dict keeps one of each unloader, in order.
         for unload in dict.fromkeys(_UNLOADERS[other] for other in leaving):
             await unload()
@@ -73,7 +73,7 @@ _coordinator = _Coordinator()
 @asynccontextmanager
 async def exclusive(workload: Workload) -> AsyncGenerator[None]:
     """Run the body as one operation of ``workload``."""
-    if not get_settings().single_machine_mode:
+    if not get_settings().low_vram_mode:
         yield
         return
 
@@ -88,7 +88,7 @@ async def exclusive_stream[T](
     workload: Workload, open_stream: Callable[[], Awaitable[AsyncGenerator[T]]]
 ) -> AsyncGenerator[T]:
     """Open a stream as one operation of ``workload``, which lasts until the returned stream ends or is closed."""
-    if not get_settings().single_machine_mode:
+    if not get_settings().low_vram_mode:
         return await open_stream()
 
     await _coordinator.enter(workload)

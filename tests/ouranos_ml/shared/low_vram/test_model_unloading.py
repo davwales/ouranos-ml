@@ -4,11 +4,11 @@ import httpx
 import pytest
 
 from ouranos_ml.shared.infra.swarmui.errors import SwarmUIError, SwarmUINotConfiguredError
-from ouranos_ml.shared.single_machine import model_unloading
-from ouranos_ml.shared.single_machine.model_unloading import unload_swarmui_models, unload_text_models
-from tests.ouranos_ml.shared.factories.single_machine_factories import LLM_MODELS, make_llama_router, use_llm_backend
+from ouranos_ml.shared.low_vram import model_unloading
+from ouranos_ml.shared.low_vram.model_unloading import unload_swarmui_models, unload_text_models
+from tests.ouranos_ml.shared.factories.low_vram_factories import LLM_MODELS, make_llama_router, use_llm_backend
 
-GET_CLIENT = "ouranos_ml.shared.single_machine.model_unloading.get_swarmui_client"
+GET_CLIENT = "ouranos_ml.shared.low_vram.model_unloading.get_swarmui_client"
 
 
 @pytest.fixture(autouse=True)
