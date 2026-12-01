@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -22,6 +23,7 @@ from ouranos_ml.features.chat.completions.service import (
     handle,
     open_stream,
 )
+from ouranos_ml.shared.single_machine import Workload, exclusive
 from tests.ouranos_ml.shared.factories.chat_factories import (
     make_chat_request,
     make_chunk,
@@ -32,6 +34,7 @@ from tests.ouranos_ml.shared.factories.chat_factories import (
     make_tool_call,
     make_usage_only_chunk,
 )
+from tests.ouranos_ml.shared.factories.single_machine_factories import enable_single_machine_mode
 from tests.ouranos_ml.shared.openai_mocks import make_mock_stream
 
 
@@ -829,3 +832,30 @@ async def test_handle_when_no_tool_calls_should_keep_content_and_leave_tool_call
     # Assert
     assert response.choices[0].message.content == ""
     assert response.choices[0].message.tool_calls is None
+
+
+@pytest.mark.asyncio
+async def test_open_stream_when_single_machine_mode_should_hold_the_text_turn_until_the_stream_ends(monkeypatch):
+    # Arrange
+    unloaded = enable_single_machine_mode(monkeypatch)
+    mock_client = MagicMock()
+    mock_client.chat.completions.create = AsyncMock(return_value=make_mock_stream([make_chunk(delta_content="Hi")]))
+    image = asyncio.create_task(_take_turn(Workload.IMAGE))
+
+    # Act
+    with patch("ouranos_ml.features.chat.completions.service.get_openai_client", return_value=mock_client):
+        stream = await open_stream(make_chat_request())
+        await asyncio.sleep(0.01)
+        waiting_while_streaming = not image.done()
+        chunks = [chunk async for chunk in stream]
+    await asyncio.wait_for(image, timeout=1)
+
+    # Assert
+    assert waiting_while_streaming
+    assert len(chunks) == 1
+    assert unloaded == ["swarmui", "text"]
+
+
+async def _take_turn(workload: Workload) -> None:
+    async with exclusive(workload):
+        pass

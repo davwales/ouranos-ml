@@ -49,6 +49,7 @@ from ouranos_ml.features.chat.completions.schemas import (
     Usage,
 )
 from ouranos_ml.shared.infra.clients.llm_client import get_openai_client
+from ouranos_ml.shared.single_machine import Workload, exclusive_stream
 
 logger = structlog.get_logger(__name__)
 
@@ -151,6 +152,11 @@ async def open_stream(query: ChatCompletionsRequest) -> AsyncGenerator[ChatCompl
         tool_count=len(query.tools or []),
         stream=bool(query.stream),
     )
+    return await exclusive_stream(Workload.TEXT, lambda: _open_upstream(query))
+
+
+async def _open_upstream(query: ChatCompletionsRequest) -> AsyncGenerator[ChatCompletionChunkResponse]:
+    """Start the completion upstream and return its relayed chunks."""
     try:
         stream = await get_openai_client().chat.completions.create(**_to_create_params(query))
     except Exception:

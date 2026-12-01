@@ -46,6 +46,7 @@ from ouranos_ml.features.responses.create_response.schemas import (
     TextConfig,
 )
 from ouranos_ml.shared.infra.clients.llm_client import get_openai_client
+from ouranos_ml.shared.single_machine import Workload, exclusive, exclusive_stream
 from pydantic import ValidationError
 
 logger = structlog.get_logger(__name__)
@@ -56,9 +57,10 @@ async def handle(request: CreateResponseRequest) -> ResponseObject:
     _log_requested(request)
 
     try:
-        upstream = await get_openai_client().responses.create(
-            **_to_create_params(request), extra_body=_to_extra_body(request)
-        )
+        async with exclusive(Workload.TEXT):
+            upstream = await get_openai_client().responses.create(
+                **_to_create_params(request), extra_body=_to_extra_body(request)
+            )
     except Exception:
         logger.error("response upstream failed", model=request.model, exc_info=True)
         raise
@@ -75,6 +77,11 @@ async def open_stream(request: CreateResponseRequest) -> AsyncGenerator[Response
     any SSE bytes are sent, so they surface as real HTTP status codes.
     """
     _log_requested(request)
+    return await exclusive_stream(Workload.TEXT, lambda: _open_upstream(request))
+
+
+async def _open_upstream(request: CreateResponseRequest) -> AsyncGenerator[ResponseStreamEvent]:
+    """Start the response upstream and return its relayed events."""
     try:
         stream = await get_openai_client().responses.create(
             **_to_create_params(request), extra_body=_to_extra_body(request), stream=True

@@ -36,6 +36,7 @@ from tests.ouranos_ml.shared.factories.responses_factories import (
     make_unvalidated_stream_event,
     make_web_search_call_item,
 )
+from tests.ouranos_ml.shared.factories.single_machine_factories import enable_single_machine_mode
 from tests.ouranos_ml.shared.openai_mocks import make_mock_stream
 
 SERVICE = "ouranos_ml.features.responses.create_response.service"
@@ -534,3 +535,35 @@ def test_to_sdk_input_when_mixed_items_should_convert_each_to_sdk_param():
             "content": [{"type": "reasoning_text", "text": "r"}],
         },
     ]
+
+
+@pytest.mark.asyncio
+async def test_handle_when_single_machine_mode_should_unload_the_image_models_first(monkeypatch):
+    # Arrange
+    unloaded = enable_single_machine_mode(monkeypatch)
+    client = _mock_client(response=make_sdk_response(output=[make_output_message(text="Hi")]))
+    client.responses.create.side_effect = lambda **_: (
+        unloaded.append("upstream called") or client.responses.create.return_value
+    )
+
+    # Act
+    with patch(GET_CLIENT, return_value=client):
+        await handle(make_create_response_request())
+
+    # Assert
+    assert unloaded == ["swarmui", "upstream called"]
+
+
+@pytest.mark.asyncio
+async def test_open_stream_when_single_machine_mode_should_unload_the_image_models_first(monkeypatch):
+    # Arrange
+    unloaded = enable_single_machine_mode(monkeypatch)
+    client = _mock_client(events=make_llama_cpp_stream_events())
+
+    # Act
+    with patch(GET_CLIENT, return_value=client):
+        events = [event async for event in await open_stream(make_create_response_request(stream=True))]
+
+    # Assert
+    assert events
+    assert unloaded == ["swarmui"]

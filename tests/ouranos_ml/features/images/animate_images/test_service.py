@@ -1,18 +1,16 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
 import pytest
 
 from ouranos_ml.features.images.animate_images.service import handle, open_stream
 from tests.ouranos_ml.shared.factories.images_factories import (
-    LLM_MODELS,
     PNG_B64,
     VIDEO_MODEL,
     make_animate_images_request,
     make_swarmui_client,
     make_video_model_description,
-    use_llm_backend,
 )
+from tests.ouranos_ml.shared.factories.single_machine_factories import enable_single_machine_mode
 
 GET_CLIENT = "ouranos_ml.features.images.generation.get_swarmui_client"
 GET_SETTINGS = "ouranos_ml.features.images.generation.get_settings"
@@ -101,13 +99,14 @@ async def test_open_stream_when_animation_succeeds_should_stream_generation_even
 
 
 @pytest.mark.asyncio
-async def test_handle_when_llm_has_loaded_models_should_unload_them_before_generating(llm_backend):
+async def test_handle_when_single_machine_mode_should_unload_the_other_models_before_generating(monkeypatch):
     # Arrange
+    unloaded = enable_single_machine_mode(monkeypatch)
     client = make_swarmui_client(video_model=make_video_model_description())
-    llm_requests_before_swarmui: list[int] = []
+    unloaded_before_swarmui: list[list[str]] = []
 
     async def new_session() -> str:
-        llm_requests_before_swarmui.append(len(llm_backend))
+        unloaded_before_swarmui.append(list(unloaded))
         return "session-1"
 
     client.new_session = AsyncMock(side_effect=new_session)
@@ -117,66 +116,4 @@ async def test_handle_when_llm_has_loaded_models_should_unload_them_before_gener
         await handle(make_animate_images_request())
 
     # Assert
-    assert [(request.method, str(request.url)) for request in llm_backend] == [
-        ("GET", "http://localhost:11434/models"),
-        ("POST", "http://localhost:11434/models/unload"),
-    ]
-    assert llm_backend[1].content == b'{"model":"chat"}'
-    assert llm_requests_before_swarmui == [2]
-
-
-@pytest.mark.asyncio
-async def test_open_stream_when_llm_has_loaded_models_should_unload_them(llm_backend):
-    # Arrange
-    client = make_swarmui_client(video_model=make_video_model_description())
-
-    # Act
-    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
-        await open_stream(make_animate_images_request(stream=True))
-
-    # Assert
-    assert [request.url.path for request in llm_backend] == ["/models", "/models/unload"]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "respond",
-    [
-        lambda request: httpx.Response(404, json={"error": "not found"}),
-        lambda request: httpx.Response(200, json={"models": []}),
-        lambda request: httpx.Response(200, json={"data": [{"id": "chat"}]}),
-        lambda request: httpx.Response(200, text="not json"),
-        lambda request: (_ for _ in ()).throw(httpx.ConnectError("refused")),
-    ],
-    ids=["no-route", "other-shape", "no-status", "not-json", "unreachable"],
-)
-async def test_handle_when_llm_backend_cannot_unload_should_still_animate(monkeypatch, respond):
-    # Arrange
-    use_llm_backend(monkeypatch, respond)
-    client = make_swarmui_client(video_model=make_video_model_description())
-
-    # Act
-    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
-        response = await handle(make_animate_images_request())
-
-    # Assert
-    assert response.data[0].b64_json == PNG_B64
-
-
-@pytest.mark.asyncio
-async def test_handle_when_unload_is_refused_should_still_animate(monkeypatch):
-    # Arrange
-    def respond(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/models":
-            return httpx.Response(200, json={"data": LLM_MODELS})
-        return httpx.Response(400, json={"error": {"message": "model is not running"}})
-
-    use_llm_backend(monkeypatch, respond)
-    client = make_swarmui_client(video_model=make_video_model_description())
-
-    # Act
-    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
-        response = await handle(make_animate_images_request())
-
-    # Assert
-    assert response.data[0].b64_json == PNG_B64
+    assert unloaded_before_swarmui == [["text", "swarmui"]]

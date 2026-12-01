@@ -39,6 +39,7 @@ from ouranos_ml.shared.infra.swarmui.errors import (
     SwarmUITimeoutError,
     SwarmUIUnsupportedModelError,
 )
+from ouranos_ml.shared.single_machine import Workload, exclusive, exclusive_stream
 from ouranos_ml.shared.telemetry import OperationSpan, start_operation
 
 logger = structlog.get_logger(__name__)
@@ -113,16 +114,17 @@ async def handle(
     request: ImageRequest, init: InitImage | None = None, animation: Animation | None = None
 ) -> ImagesResponse:
     """Generate the images and return them all at once."""
-    generation = await _open(request, init, animation)
     images: list[GeneratedImage] = []
     created = int(time.time())
 
-    async with aclosing(_generate(generation, _Translator(generation))) as events:
-        async for event in events:
-            if isinstance(event, CompletedEvent):
-                images.append(GeneratedImage(**event.model_dump(include=set(GeneratedImage.model_fields))))
-            elif isinstance(event, DoneEvent):
-                created = event.created
+    async with exclusive(_workload(animation)):
+        generation = await _open(request, init, animation)
+        async with aclosing(_generate(generation, _Translator(generation))) as events:
+            async for event in events:
+                if isinstance(event, CompletedEvent):
+                    images.append(GeneratedImage(**event.model_dump(include=set(GeneratedImage.model_fields))))
+                elif isinstance(event, DoneEvent):
+                    created = event.created
 
     return ImagesResponse(created=created, model=generation.model, data=images)
 
@@ -135,8 +137,16 @@ async def open_stream(
     Starting eagerly means an unconfigured or unreachable SwarmUI and unknown models or LoRAs raise here, before any
     SSE bytes are sent, so they surface as real HTTP status codes. Later failures become a final ``error`` event.
     """
-    generation = await _open(request, init, animation)
-    return _stream(generation)
+
+    async def open_generation() -> AsyncGenerator[ImageGenerationEvent]:
+        return _stream(await _open(request, init, animation))
+
+    return await exclusive_stream(_workload(animation), open_generation)
+
+
+def _workload(animation: Animation | None) -> Workload:
+    """What single machine mode keeps apart: a video model needs the GPU as much to itself as an image model."""
+    return Workload.VIDEO if animation else Workload.IMAGE
 
 
 async def _stream(generation: _Generation) -> AsyncGenerator[ImageGenerationEvent]:
