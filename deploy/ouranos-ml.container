@@ -20,6 +20,8 @@ SecurityLabelDisable=true
 
 Environment=LLM_OPENAI_BASE_URL=http://host.containers.internal:11434/v1
 Environment=SWARMUI_BASE_URL=http://host.containers.internal:7801
+# The LLM backend and SwarmUI share this host's GPU, which can't hold their models at once.
+Environment=LOW_VRAM_MODE=true
 Environment=LOG_LEVEL=INFO
 Environment=LOKI_BASE_URL=http://ouranos.local:3100
 Environment=OTEL_EXPORTER_OTLP_ENDPOINT=http://ouranos.local:4318

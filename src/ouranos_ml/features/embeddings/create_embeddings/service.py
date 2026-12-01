@@ -8,6 +8,7 @@ from ouranos_ml.features.embeddings.create_embeddings.schemas import (
     Usage,
 )
 from ouranos_ml.shared.infra.clients.llm_client import get_openai_client
+from ouranos_ml.shared.low_vram import Workload, exclusive
 
 logger = structlog.get_logger(__name__)
 
@@ -37,7 +38,8 @@ async def handle(request: CreateEmbeddingsRequest) -> CreateEmbeddingsResponse:
 
     try:
         client = get_openai_client()
-        response = await client.embeddings.create(**_to_create_params(request))
+        async with exclusive(Workload.TEXT):
+            response = await client.embeddings.create(**_to_create_params(request))
     except Exception:
         logger.error("embeddings upstream failed", model=request.model, exc_info=True)
         raise

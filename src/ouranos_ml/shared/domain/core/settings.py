@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     swarmui_token: str = ""
     swarmui_default_model: str = "flux-2-klein-9b"
     swarmui_generation_timeout_seconds: float = 600.0
+    low_vram_mode: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

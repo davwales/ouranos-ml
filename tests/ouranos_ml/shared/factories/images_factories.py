@@ -6,16 +6,13 @@ so the service's translation is exercised as it is against a real SwarmUI.
 
 import base64
 import json
-from collections.abc import AsyncGenerator, Callable, Iterable
+from collections.abc import AsyncGenerator, Iterable
 from io import BytesIO
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
-import httpx
-import pytest
 from PIL import Image
 
-from ouranos_ml.features.images.animate_images import service as animate_service
 from ouranos_ml.features.images.animate_images.schemas import AnimateImagesRequest
 from ouranos_ml.features.images.edit_images.schemas import EditImagesRequest
 from ouranos_ml.features.images.generate_images.schemas import GenerateImagesRequest
@@ -23,21 +20,6 @@ from ouranos_ml.shared.infra.swarmui.errors import SwarmUIError
 
 PNG_B64 = "iVBORw0KGgo="
 VIDEO_MODEL = "video/wan22_ti2v_5B"
-LLM_MODELS = [
-    {"id": "chat", "status": {"value": "loaded"}},
-    {"id": "small", "status": {"value": "sleeping"}},
-    {"id": "idle", "status": {"value": "unloaded"}},
-]
-
-
-def use_llm_backend(monkeypatch: pytest.MonkeyPatch, respond: Callable[[httpx.Request], httpx.Response]) -> None:
-    """Make the animate service's LLM backend calls go to ``respond`` instead of the network."""
-    real_client = httpx.AsyncClient
-    monkeypatch.setattr(
-        animate_service.httpx,
-        "AsyncClient",
-        lambda **kwargs: real_client(transport=httpx.MockTransport(respond), **kwargs),
-    )
 
 
 def make_generate_images_request(**overrides: Any) -> GenerateImagesRequest:

@@ -23,6 +23,7 @@ from ouranos_ml.shared.infra.swarmui.errors import (
     SwarmUITimeoutError,
     SwarmUIUnsupportedModelError,
 )
+from ouranos_ml.shared.low_vram import Workload, exclusive
 from tests.ouranos_ml.shared.factories.images_factories import (
     PNG_B64,
     VIDEO_MODEL,
@@ -38,6 +39,7 @@ from tests.ouranos_ml.shared.factories.images_factories import (
     make_swarmui_client,
     make_video_model_description,
 )
+from tests.ouranos_ml.shared.factories.low_vram_factories import enable_low_vram_mode
 from tests.ouranos_ml.shared.otel_mocks import patch_operation_telemetry
 
 GET_CLIENT = "ouranos_ml.features.images.generation.get_swarmui_client"
@@ -904,3 +906,38 @@ async def test_handle_when_model_not_found_should_end_span_with_error_and_record
     assert span.status.status_code == StatusCode.ERROR
     assert span.attributes["image.model"] == "nope"
     telemetry.duration.record.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_handle_when_low_vram_mode_should_unload_the_text_models_before_generating(monkeypatch):
+    # Arrange
+    unloaded = enable_low_vram_mode(monkeypatch)
+    client = make_swarmui_client()
+    unloaded_before_swarmui: list[list[str]] = []
+    client.new_session.side_effect = lambda: unloaded_before_swarmui.append(list(unloaded)) or "session-1"
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        await handle(make_generate_images_request())
+        await handle(make_generate_images_request())
+
+    # Assert
+    assert unloaded_before_swarmui == [["text", "swarmui"], ["text", "swarmui"]]
+
+
+@pytest.mark.asyncio
+async def test_open_stream_when_low_vram_mode_and_model_unknown_should_give_the_turn_back(monkeypatch):
+    # Arrange
+    unloaded = enable_low_vram_mode(monkeypatch)
+    client = make_swarmui_client()
+    client.call.side_effect = SwarmUIError("Model not found.")
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        with pytest.raises(SwarmUIModelNotFoundError):
+            await open_stream(make_generate_images_request(stream=True))
+        async with asyncio.timeout(1), exclusive(Workload.TEXT):
+            pass
+
+    # Assert
+    assert unloaded == ["text", "swarmui", "swarmui"]
