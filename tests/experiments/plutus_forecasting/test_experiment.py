@@ -16,21 +16,21 @@ pl = pytest.importorskip("polars", reason="the experiments dependency group is n
 
 if TORCH_AVAILABLE:
     from experiments.main import main
-    from ouranos_ml.features.plutus.forecast.service import ForecastGenerator
+    from ouranos_ml.features.plutus.forecast.service import load_forecast_generator
     from ouranos_ml.shared.domain.core.settings import get_settings
     from ouranos_ml.shared.domain.plutus.forecast_point import PlutusForecastPoint
 
-_TUNED_PARAMS = {"learning_rate": 0.01, "hidden_size": 8, "num_layers": 1, "dropout": 0.0}
 
-
-def _write_trades_csv(path: Path, symbols: int = 2, days: int = 400) -> None:
-    """Write a synthetic daily trades CSV; 400 days leaves the 10% validation and test splits a full sequence."""
+def _write_trades_csv(path: Path, symbols: int = 30, days: int = 160) -> None:
+    """Write a synthetic daily trades CSV with a missing day, enough days for every split and symbols to rank."""
     rng = np.random.default_rng(0)
     start = datetime(2025, 1, 1, tzinfo=UTC)
     rows = []
     for symbol in range(symbols):
-        prices = 100 + np.cumsum(rng.normal(0, 1, days))
+        prices = 100 * np.exp(np.cumsum(rng.normal(0, 0.02, days)))
         for day, price in enumerate(prices.tolist()):
+            if symbol == 0 and day == 50:
+                continue
             rows.append(
                 {
                     "symbolId": f"symbol-{symbol}",
@@ -53,18 +53,15 @@ def clear_settings_cache() -> Iterator[None]:
 
 
 @pytest.mark.usefixtures("clear_settings_cache")
-def test_plutus_forecasting_when_run_on_synthetic_data_should_write_a_loadable_model(
+def test_plutus_forecasting_when_run_on_synthetic_data_should_write_a_loadable_model_and_metrics(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Arrange
     data_path = tmp_path / "trades.csv"
     _write_trades_csv(data_path)
     output_dir = tmp_path / "models" / "smoke"
-    output_dir.mkdir(parents=True)
-    (output_dir / "tuned_params.json").write_text(json.dumps(_TUNED_PARAMS))
     monkeypatch.setattr("experiments.main.configure_logging", lambda settings: None)
     monkeypatch.setenv("MODELS_DIR", str(tmp_path / "models"))
-    monkeypatch.setenv("PLUTUS_FORECAST_MODEL_NAME", "smoke")
 
     # Act
     main(
@@ -74,16 +71,28 @@ def test_plutus_forecasting_when_run_on_synthetic_data_should_write_a_loadable_m
             str(data_path),
             "--output-dir",
             str(output_dir),
-            "--no-retune",
             "--epochs",
             "2",
+            "--members",
+            "2",
+            "--min-traded-value",
+            "0",
+            "--test-days",
+            "20",
+            "--val-days",
+            "10",
         ]
     )
-    generator = ForecastGenerator()
+    generator = load_forecast_generator("smoke")
     point = PlutusForecastPoint(average_price=100, min_price=99, max_price=101, volume=500)
-    predictions = generator.forecast([[point] * generator.sequence_length], 2)
+    predictions = generator.forecast([[point] * generator.sequence_length], 7)
+    metrics = json.loads((output_dir / "metrics.json").read_text())
 
     # Assert
-    assert {"model.pth", "params.json", "predictions.png"} <= {p.name for p in output_dir.iterdir()}
-    assert len(predictions) == 1
-    assert len(predictions[0]) == 2
+    assert {p.name for p in output_dir.iterdir()} == {"model.pth", "params.json", "metrics.json"}
+    assert len(predictions[0]) == 7
+    assert [row["horizon"] for row in metrics["horizons"]] == list(range(1, 8))
+    assert set(metrics["horizons"][0]) == {"horizon", "windows", "coverage", "model", "last_value", "median_3_day"}
+    assert metrics["horizons"][6]["last_value"]["direction_accuracy_pct"] >= 0
+    assert metrics["splits"]["train"]["last_day"] < metrics["splits"]["validation"]["first_day"]
+    assert metrics["splits"]["validation"]["last_day"] < metrics["splits"]["test"]["first_day"]

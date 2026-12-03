@@ -1,6 +1,6 @@
 import pytest
 
-from ouranos_ml.features.plutus.forecast.schemas import MAX_FORECAST_SEQUENCES, MAX_SAMPLED_SEQUENCES, ForecastRequest
+from ouranos_ml.features.plutus.forecast.schemas import MAX_FORECAST_SEQUENCES, ForecastRequest
 from pydantic import ValidationError
 from tests.ouranos_ml.shared.factories.forecast_factories import (
     make_forecast_band,
@@ -117,9 +117,9 @@ def test_forecast_request_when_samples_out_of_range_should_raise_validation_erro
         make_forecast_request(samples=samples)
 
 
-def test_forecast_request_when_sampled_sequences_at_max_should_accept():
+def test_forecast_request_when_many_sequences_sampled_should_accept():
     # Arrange
-    points = [make_sequence(30)] * (MAX_SAMPLED_SEQUENCES // 100)
+    points = [make_sequence(30)] * MAX_FORECAST_SEQUENCES
 
     # Act
     request = make_forecast_request(points=points, samples=100)
@@ -128,13 +128,30 @@ def test_forecast_request_when_sampled_sequences_at_max_should_accept():
     assert request.samples == 100
 
 
-def test_forecast_request_when_sampled_sequences_exceed_max_should_raise_validation_error():
-    # Arrange
-    points = [make_sequence(30)] * (MAX_SAMPLED_SEQUENCES // 100 + 1)
+def test_forecast_request_when_model_omitted_should_default_to_none():
+    # Act
+    request = make_forecast_request()
 
+    # Assert
+    assert request.model is None
+
+
+@pytest.mark.parametrize("model", ["plutus-forecasting-v1", "plutus-forecasting-v2"])
+def test_forecast_request_when_model_known_should_accept(model):
+    # Act
+    request = ForecastRequest.model_validate(
+        {"points": [[make_forecast_point()] * 30], "numPredictions": 1, "model": model}
+    )
+
+    # Assert
+    assert request.model == model
+
+
+@pytest.mark.parametrize("model", ["plutus-forecasting-v3", "v1", "../plutus-forecasting-v1"])
+def test_forecast_request_when_model_unknown_should_raise_validation_error(model):
     # Act & Assert
-    with pytest.raises(ValidationError, match="samples × number of sequences must be at most 10000"):
-        make_forecast_request(points=points, samples=100)
+    with pytest.raises(ValidationError, match="literal_error|Input should be"):
+        ForecastRequest.model_validate({"points": [[make_forecast_point()] * 30], "numPredictions": 1, "model": model})
 
 
 def test_forecast_band_when_serialized_should_nest_snake_case_points():

@@ -387,12 +387,12 @@ def test_check_plutus_when_model_loads_should_return_healthy_with_model_data():
 
     # Assert
     assert result.status == HealthStatus.HEALTHY
-    assert result.data == {"model_name": "plutus-forecasting-v1", "sequence_length": 30}
+    assert result.data == {"model_name": "plutus-forecasting-v2", "sequence_length": 30}
 
 
 def test_check_plutus_when_artifacts_missing_should_return_not_configured():
     # Arrange
-    missing = FileNotFoundError("models/plutus-forecasting-v1/params.json")
+    missing = FileNotFoundError("models/plutus-forecasting-v2/params.json")
 
     with patch(FORECAST_GENERATOR, side_effect=missing):
         # Act

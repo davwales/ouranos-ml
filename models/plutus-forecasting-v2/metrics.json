@@ -1,0 +1,235 @@
+{
+    "trained_at": "2026-12-03T04:27:04+00:00",
+    "data_path": "datasets/plutus.trades.training.daily.csv",
+    "seed": 42,
+    "min_traded_value": 50000000.0,
+    "splits": {
+        "train": {
+            "first_day": "2024-09-20",
+            "last_day": "2026-09-08",
+            "windows": 719313
+        },
+        "validation": {
+            "first_day": "2026-09-16",
+            "last_day": "2026-10-06",
+            "windows": 20782
+        },
+        "test": {
+            "first_day": "2026-10-14",
+            "last_day": "2026-11-24",
+            "windows": 45104
+        }
+    },
+    "horizons": [
+        {
+            "horizon": 1,
+            "windows": 45100,
+            "coverage": {
+                "below_p10_pct": 12.266075388026607,
+                "below_p50_pct": 52.57871396895787,
+                "below_p90_pct": 90.87361419068736
+            },
+            "model": {
+                "median_error_pct": 1.5985204006176645,
+                "median_bias_pct": 0.08222303784772844,
+                "direction_accuracy_pct": 56.69855928252714,
+                "rank_ic": 0.1950665160547494,
+                "path_rank_ic": 0.0
+            },
+            "last_value": {
+                "median_error_pct": 1.6302921076191135,
+                "median_bias_pct": 0.11281173069951356,
+                "direction_accuracy_pct": 53.009079405953784,
+                "rank_ic": 0.0,
+                "path_rank_ic": 0.0
+            },
+            "median_3_day": {
+                "median_error_pct": 2.2025644779205322,
+                "median_bias_pct": 0.1936793327331543,
+                "direction_accuracy_pct": 47.980997624703086,
+                "rank_ic": -0.0621161125600338,
+                "path_rank_ic": 0.0
+            }
+        },
+        {
+            "horizon": 2,
+            "windows": 45099,
+            "coverage": {
+                "below_p10_pct": 13.439322379653651,
+                "below_p50_pct": 52.25393024235571,
+                "below_p90_pct": 91.31022860817313
+            },
+            "model": {
+                "median_error_pct": 2.4857684020235027,
+                "median_bias_pct": 0.11066300642033067,
+                "direction_accuracy_pct": 54.78129646479217,
+                "rank_ic": 0.146709923968879,
+                "path_rank_ic": 0.07704521417875661
+            },
+            "last_value": {
+                "median_error_pct": 2.5080569131014085,
+                "median_bias_pct": 0.17897390177554762,
+                "direction_accuracy_pct": 53.37209560373716,
+                "rank_ic": 0.0,
+                "path_rank_ic": 0.0
+            },
+            "median_3_day": {
+                "median_error_pct": 2.8706908226013184,
+                "median_bias_pct": 0.28455257415771484,
+                "direction_accuracy_pct": 50.7046004305275,
+                "rank_ic": 0.01799274981021881,
+                "path_rank_ic": 0.0
+            }
+        },
+        {
+            "horizon": 3,
+            "windows": 45099,
+            "coverage": {
+                "below_p10_pct": 14.060178717931663,
+                "below_p50_pct": 52.97013237544069,
+                "below_p90_pct": 91.92221557019002
+            },
+            "model": {
+                "median_error_pct": 3.077500324403837,
+                "median_bias_pct": 0.19151686342437912,
+                "direction_accuracy_pct": 54.025080457218955,
+                "rank_ic": 0.13763187117926143,
+                "path_rank_ic": 0.09795668244733642
+            },
+            "last_value": {
+                "median_error_pct": 3.106527905279055,
+                "median_bias_pct": 0.27474884556066836,
+                "direction_accuracy_pct": 54.136055931639106,
+                "rank_ic": 0.0,
+                "path_rank_ic": 0.0
+            },
+            "median_3_day": {
+                "median_error_pct": 3.374314308166504,
+                "median_bias_pct": 0.37702322006225586,
+                "direction_accuracy_pct": 51.878814781933194,
+                "rank_ic": 0.04976113140583038,
+                "path_rank_ic": 0.0
+            }
+        },
+        {
+            "horizon": 4,
+            "windows": 45099,
+            "coverage": {
+                "below_p10_pct": 14.62116676644715,
+                "below_p50_pct": 53.457948069801986,
+                "below_p90_pct": 91.97321448369144
+            },
+            "model": {
+                "median_error_pct": 3.599513622458894,
+                "median_bias_pct": 0.26313878075123753,
+                "direction_accuracy_pct": 53.510251176000715,
+                "rank_ic": 0.13715362472789552,
+                "path_rank_ic": 0.11070336859691554
+            },
+            "last_value": {
+                "median_error_pct": 3.5890615924371594,
+                "median_bias_pct": 0.34247736059331846,
+                "direction_accuracy_pct": 54.48433478299458,
+                "rank_ic": 0.0,
+                "path_rank_ic": 0.0
+            },
+            "median_3_day": {
+                "median_error_pct": 3.8614511489868164,
+                "median_bias_pct": 0.4623532295227051,
+                "direction_accuracy_pct": 52.22774474127985,
+                "rank_ic": 0.06355710327625275,
+                "path_rank_ic": 0.0
+            }
+        },
+        {
+            "horizon": 5,
+            "windows": 45100,
+            "coverage": {
+                "below_p10_pct": 15.0,
+                "below_p50_pct": 53.76274944567627,
+                "below_p90_pct": 92.21286031042129
+            },
+            "model": {
+                "median_error_pct": 4.080864505707815,
+                "median_bias_pct": 0.32966668570260094,
+                "direction_accuracy_pct": 53.23317947807562,
+                "rank_ic": 0.1351279207157424,
+                "path_rank_ic": 0.11445462499455601
+            },
+            "last_value": {
+                "median_error_pct": 4.053086048697441,
+                "median_bias_pct": 0.4242333618176719,
+                "direction_accuracy_pct": 54.73104917450736,
+                "rank_ic": 0.0,
+                "path_rank_ic": 0.0
+            },
+            "median_3_day": {
+                "median_error_pct": 4.306692123413086,
+                "median_bias_pct": 0.5284428596496582,
+                "direction_accuracy_pct": 52.236818746671396,
+                "rank_ic": 0.06702560931444168,
+                "path_rank_ic": 0.0
+            }
+        },
+        {
+            "horizon": 6,
+            "windows": 45099,
+            "coverage": {
+                "below_p10_pct": 15.539147209472493,
+                "below_p50_pct": 53.51559901549924,
+                "below_p90_pct": 92.34129359852768
+            },
+            "model": {
+                "median_error_pct": 4.4844976032559325,
+                "median_bias_pct": 0.3255458030130276,
+                "direction_accuracy_pct": 52.922121144885736,
+                "rank_ic": 0.13529923237072472,
+                "path_rank_ic": 0.11404695180970044
+            },
+            "last_value": {
+                "median_error_pct": 4.478360751864852,
+                "median_bias_pct": 0.44884978547719,
+                "direction_accuracy_pct": 54.61726203683159,
+                "rank_ic": 0.0,
+                "path_rank_ic": 0.0
+            },
+            "median_3_day": {
+                "median_error_pct": 4.736649990081787,
+                "median_bias_pct": 0.5770087242126465,
+                "direction_accuracy_pct": 51.877080097625914,
+                "rank_ic": 0.060182422399520874,
+                "path_rank_ic": 0.0
+            }
+        },
+        {
+            "horizon": 7,
+            "windows": 45099,
+            "coverage": {
+                "below_p10_pct": 15.545799241668329,
+                "below_p50_pct": 53.400297124104746,
+                "below_p90_pct": 92.23264373932903
+            },
+            "model": {
+                "median_error_pct": 4.830779544495522,
+                "median_bias_pct": 0.322844807510303,
+                "direction_accuracy_pct": 53.30478578243216,
+                "rank_ic": 0.1384715109909625,
+                "path_rank_ic": 0.11413746212631797
+            },
+            "last_value": {
+                "median_error_pct": 4.80739589943211,
+                "median_bias_pct": 0.45038252498148523,
+                "direction_accuracy_pct": 54.35645980785871,
+                "rank_ic": 0.0,
+                "path_rank_ic": 0.0
+            },
+            "median_3_day": {
+                "median_error_pct": 5.050516128540039,
+                "median_bias_pct": 0.5860567092895508,
+                "direction_accuracy_pct": 51.82046105034279,
+                "rank_ic": 0.05197082832455635,
+                "path_rank_ic": 0.0
+            }
+        }
+    ]
+}

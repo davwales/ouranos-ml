@@ -1,6 +1,6 @@
 """Factory functions for creating forecast test data."""
 
-from ouranos_ml.features.plutus.forecast.schemas import ForecastBand, ForecastRequest
+from ouranos_ml.features.plutus.forecast.schemas import ForecastBand, ForecastModel, ForecastRequest
 from ouranos_ml.shared.domain.plutus.forecast_point import PlutusForecastPoint
 
 
@@ -38,12 +38,14 @@ def make_forecast_request(
     points: list[list[PlutusForecastPoint]] | None = None,
     num_predictions: int = 3,
     samples: int | None = None,
+    model: ForecastModel | None = None,
 ) -> ForecastRequest:
     """Create a ForecastRequest with sensible defaults."""
     return ForecastRequest(
         points=points if points is not None else [make_sequence()],
         num_predictions=num_predictions,
         samples=samples,
+        model=model,
     )
 
 

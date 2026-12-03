@@ -109,7 +109,7 @@ def check_gpu() -> HealthCheck:
 
 
 def check_plutus() -> HealthCheck:
-    """Check if the Plutus forecast model artifact loads.
+    """Check if the default Plutus forecast model artifact loads.
 
     Loading goes through the cached forecast generator, so the first probe pays the model load (and warms it for
     forecast requests). Missing artifacts are NOT_CONFIGURED; other load failures are DEGRADED rather than UNHEALTHY,
@@ -117,7 +117,7 @@ def check_plutus() -> HealthCheck:
     """
     settings = get_settings()
     try:
-        generator = get_forecast_generator()
+        generator = get_forecast_generator(settings.plutus_forecast_model_name)
     except FileNotFoundError:
         return HealthCheck(status=HealthStatus.NOT_CONFIGURED, description="Plutus model artifacts not found")
     except Exception as exc:
