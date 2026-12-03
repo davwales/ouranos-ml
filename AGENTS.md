@@ -30,7 +30,7 @@ uv run cz bump                # Cut a release: bump the version from commit mess
 
 - **`src/ouranos_ml/`**: the API service. `main.py` mounts one router per domain; features live under `features/`, cross-feature code under `shared/`.
 - **`src/experiments/`**: model training. An experiment subclasses `BaseExperiment` (an ABC), sets `NAME`, implements `add_arguments()` and `run()`, and is registered by adding its class to `EXPERIMENTS` in `src/experiments/main.py`. Each experiment is an argparse subcommand, and parsed options are passed to its `__init__` as keyword arguments. Training reuses `Model`/`TrainingHarness` from `ouranos_ml.shared.inference`.
-- **`models/`** (repo root): trained artifacts, one versioned directory per model (e.g. `models/plutus-forecasting-v1/` with `model.pth` and `params.json`). Selected by the `MODELS_DIR` and `PLUTUS_FORECAST_MODEL_NAME` settings.
+- **`models/`** (repo root): trained artifacts, one versioned directory per model (e.g. `models/plutus-forecasting-v2/` with `model.pth`, `params.json` and the experiment's hold-out scores in `metrics.json`). `MODELS_DIR` locates them, `PLUTUS_FORECAST_MODEL_NAME` sets the default, and requests may pick another (§5).
 
 Seven domains, eleven operations:
 
@@ -62,7 +62,7 @@ src/ouranos_ml/shared/
 │   ├── core/base_schema.py     # BaseSchema
 │   ├── core/settings.py        # Settings + get_settings() (lru_cache'd, reads env and .env)
 │   └── plutus/forecast_point.py
-├── inference/                  # Model (LSTM), Harness / TrainingHarness
+├── inference/                  # Model (Plutus v2 quantile MLP ensemble + window features), LstmModel (v1), Harness / TrainingHarness
 └── infra/
     ├── clients/llm_client.py   # get_openai_client(): cached AsyncOpenAI, the only LLM client
     ├── clients/swarmui_client.py
@@ -178,11 +178,14 @@ Behavior that isn't obvious from reading one file.
 - Tests turn the mode on with `enable_low_vram_mode()` (`low_vram_factories.py`), which swaps in fake unloaders, so a test run never unloads a real backend's models.
 
 ### Plutus (`/plutus/forecast`)
-- Each sequence must have exactly `sequence_length` points, otherwise you get a 422 with one `value_error` per bad sequence at `["body", "points", i]`. `sequence_length` comes from `params.json` and falls back to 30 in code; the committed artifact relies on the fallback. Requests take 1–1000 sequences, above pantheon's default batch of 500.
-- Values are max-scaled per sequence and feature, with a `1e-8` floor. That floor must match the experiment's `sequence_transform`. Predictions are autoregressive: the request is converted once to a `(batch, sequence, feature)` float64 tensor on the model's device, the window is rescaled and rolled with one batched forward pass per step, and the result is mapped back to `PlutusForecastPoint` by `feature_fields` at the end.
-- Shape fields (`sequence_length`, `feature_fields`, `input_size`, `output_size`, `prediction_horizon`) have legacy fallbacks. `hidden_size`, `num_layers` and `dropout` are required.
-- **Bands.** With `samples` set, each prediction is a `{lower, median, upper}` band (p10/p50/p90) instead of a point; without it the response shape is unchanged. Each sequence is rolled `samples` times through a training-mode copy of the model (MC dropout), kept separate so concurrent unsampled requests never see dropout. Sampled windows run in chunks of `MAX_FORECAST_SEQUENCES` rows to bound GPU memory, and `samples × sequences` is capped at 10,000 (422 on `samples`) to bound request time.
-- `get_forecast_generator()` caches per process. A failed load isn't cached and retries. A retrained model needs a restart.
+- Two committed models, selected per request by the optional `model` field (`plutus-forecasting-v1` or `plutus-forecasting-v2`; anything else is a 422 `literal_error`). Omitted, it's `PLUTUS_FORECAST_MODEL_NAME` (v2). `service.py` reads `params.json` and picks the generator by `architecture`; the generators share request validation in `generator.py`. A new model version adds a directory, a `ForecastModel` literal and, for a new architecture, a generator and a `_GENERATORS` entry. Keep old versions servable unless the wire format breaks.
+- **v2** (`quantile_mlp.py`, `architecture: "quantile_mlp"`) predicts each of the next `prediction_horizon` (7) days directly from the window. It does not roll its own predictions forward. Asking for more days than that is a 422 (`less_than_equal` at `["body", "num_predictions"]`), and fewer days is a prefix of the full horizon.
+- **v1** (`lstm.py`, `architecture: "lstm"`, network in `shared/inference/lstm_model.py`) is the original LSTM. It predicts one day from the max-scaled window and rolls it in, so it has no horizon limit (up to 500 days). Its bands are percentiles of `samples` Monte Carlo dropout passes, bounded at `samples × sequences ≤ 10000` (a 422 at `["body", "samples"]`). The experiment no longer trains it; the artifact is served as is.
+- Each sequence must have exactly `sequence_length` (30) points, otherwise you get a 422 with one `value_error` per bad sequence at `["body", "points", i]`. Requests take 1–1000 sequences, above pantheon's default batch of 500. `feature_fields` must be `average_price, min_price, max_price, volume` in that order.
+- v2's training and serving share `shared/inference/model.py`. `window_features()` computes scale-free features (log-returns, distance from rolling means, range, where the average sat between min and max, volume vs its mean, log traded value and price level) from the raw float64 window. Normalization statistics are buffers in the state dict. The model outputs p10/p50/p90 offsets per day and field: prices as log-ratios to the last average price, volume as a log-ratio to the window's mean `log1p(volume)`. `to_levels()` decodes them. The output averages `members` independently trained MLPs.
+- A v2 point is the p50. With `samples` set, each prediction is a `{lower, median, upper}` band (p10/p50/p90), on v2 straight from the quantile heads (the value of `samples` is ignored).
+- **What the forecast is good for.** Pantheon's margin compares a prediction with the last average price, which nobody can still buy at. Ranked by that, day 1 mostly picks up noise that reverts the next day. The tradeable signal is the predicted path from day 1 to day 7 (buy at tomorrow's average, sell at day 7's). `metrics.json` reports both, as `rank_ic` and `path_rank_ic`, next to last-value and 3-day-median baselines. The experiment section of the README has the numbers and the evaluation recipe.
+- `get_forecast_generator(model_name)` caches each model per process; `/health` loads only the default one. A failed load isn't cached and retries. A retrained model needs a restart.
 
 ### Health (`/health`)
 - Runs the `llm`, `gpu`, `swarmui` and `plutus` checks concurrently. Each is `async (timeout) -> HealthCheck`. The blocking ones run in a thread and ignore the timeout.
@@ -204,7 +207,7 @@ Behavior that isn't obvious from reading one file.
   - `/health` is excluded from server spans, and the Loki push URL from httpx spans. Without the second exclusion, every flush would create a root span.
   - W3C `traceparent` joins pantheon's traces automatically. LLM calls get `gen_ai.*` spans and token metrics from genai-openai.
   - Manual telemetry covers what no instrumentation sees. Use `start_operation(name, attributes=..., metric_attributes=...)` from `ouranos_ml.shared.telemetry`, not a tracer of your own. It returns an `OperationSpan`: a span that records an `outcome` and a `<name>.duration` histogram when it ends. The outcome is `completed` with no error, `failed` for an `Exception` (exception recorded, ERROR status), and `interrupted` for any other `BaseException` (client disconnect, cancellation). Metric attributes become metric dimensions, so keep them low cardinality; plain attributes are span-only. Use it as a context manager, or, when the operation crosses calls, as `with op.activate():` (child spans nest) plus `op.end(error)` later. `end(..., record_metrics=False)` skips the metric.
-  - Image generations are one `image_generation` operation: it starts in `_open`, so the SwarmUI lookups nest under it, and ends when `_generate` finishes. Stage changes are span events. Failures before the generation starts record no metric. Besides `image_generation.duration` there's `image_generation.wait_duration` (queue plus model load, with `image.model_loaded`) and `image_generation.images`, all keyed by `image.operation` and the resolved `image.model`. Plutus has `plutus.forecast` and `plutus.load_model` operations.
+  - Image generations are one `image_generation` operation: it starts in `_open`, so the SwarmUI lookups nest under it, and ends when `_generate` finishes. Stage changes are span events. Failures before the generation starts record no metric. Besides `image_generation.duration` there's `image_generation.wait_duration` (queue plus model load, with `image.model_loaded`) and `image_generation.images`, all keyed by `image.operation` and the resolved `image.model`. Plutus has `plutus.forecast` and `plutus.load_model` operations, both keyed by `plutus.model`.
   - The OTel API is a no-op without the SDK, so tests use `patch_operation_telemetry()` from `tests/ouranos_ml/shared/otel_mocks.py` (in-memory spans, mock duration histograms).
   - Logs never go through OTel. Loki carries them, with the trace keys.
 
@@ -234,7 +237,7 @@ Tests mirror `src/` under `tests/`. Every operation gets up to three files in `t
   - Feature test directories have no `__init__.py`.
   - `tests/`, `tests/ouranos_ml/`, `tests/ouranos_ml/shared/` and `factories/` do have one, so factories import as `tests.ouranos_ml.shared.factories....`.
 - **Lint rules.** Test files are exempt from `D103` and `ANN`. Factories, mocks and conftests aren't, and need docstrings and type hints.
-- **Coverage.** It covers `src/ouranos_ml` with an 80% floor; experiments aren't measured. `tests/experiments/plutus_forecasting/test_experiment.py` instead smoke-tests the pipeline on a synthetic CSV and loads the artifact with the service's `ForecastGenerator`. Everything else is fully mocked. If one ever needs real I/O, add a `slow` marker and exclude it from CI.
+- **Coverage.** It covers `src/ouranos_ml` with an 80% floor; experiments aren't measured. `tests/experiments/plutus_forecasting/test_experiment.py` instead smoke-tests the pipeline on a synthetic CSV and loads the artifact with the service's `load_forecast_generator()`, and a service test loads both committed artifacts. Everything else is fully mocked. If one ever needs real I/O, add a `slow` marker and exclude it from CI.
 
 ---
 

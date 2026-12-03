@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     health_check_timeout_seconds: float = 5.0
     port: int = 8000
     models_dir: str = "models"
-    plutus_forecast_model_name: str = "plutus-forecasting-v1"
+    plutus_forecast_model_name: str = "plutus-forecasting-v2"
     log_level: str = "INFO"
     log_json: bool | None = None
     log_app_name: str = "Ouranos.Ml"

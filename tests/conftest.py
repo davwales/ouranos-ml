@@ -16,6 +16,7 @@ except (ImportError, OSError):
     sys.modules["torch"] = MagicMock()
     sys.modules.setdefault("ouranos_ml.shared.inference", MagicMock())
     sys.modules.setdefault("ouranos_ml.shared.inference.model", MagicMock())
+    sys.modules.setdefault("ouranos_ml.shared.inference.lstm_model", MagicMock())
     sys.modules.setdefault("ouranos_ml.shared.inference.harness", MagicMock())
 
 

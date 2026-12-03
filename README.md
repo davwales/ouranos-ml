@@ -83,7 +83,7 @@ Every merge to `main` publishes `ghcr.io/davwales/ouranos-ml:latest` and `:sha-<
 | POST | `/images/animations` | Animates an image into a short clip (animated WebP or GIF) with a SwarmUI image-to-video model |
 | GET | `/images/models` | Lists the SwarmUI image models and their defaults |
 | GET | `/images/loras` | Lists the SwarmUI LoRAs that image requests can apply |
-| POST | `/plutus/forecast` | Forecasts prices from 30-point historical sequences, optionally as p10/p50/p90 bands (`samples`) |
+| POST | `/plutus/forecast` | Forecasts prices and volume from 30-point daily sequences, optionally as p10/p50/p90 bands (`samples`). `model` picks `plutus-forecasting-v2` (default; up to 7 days) or `plutus-forecasting-v1` (the original LSTM; no horizon limit) |
 | GET | `/health` | Reports the health of the service and its backends |
 
 ### Configuration
@@ -96,7 +96,7 @@ Settings are read from environment variables or a `.env` file in the working dir
 | `HEALTH_CHECK_TIMEOUT_SECONDS` | `5.0` | Timeout for each backend probe in `/health` |
 | `PORT` | `8000` | Port the API listens on |
 | `MODELS_DIR` | `models` | Directory holding trained model artifacts |
-| `PLUTUS_FORECAST_MODEL_NAME` | `plutus-forecasting-v1` | Model subdirectory used by `/plutus/forecast` |
+| `PLUTUS_FORECAST_MODEL_NAME` | `plutus-forecasting-v2` | Model subdirectory `/plutus/forecast` uses when a request sets no `model` |
 | `LOG_LEVEL` | `INFO` | Minimum log level |
 | `LOG_JSON` | unset | JSON console logs; unset means JSON when `LOKI_BASE_URL` is set, pretty otherwise |
 | `LOG_APP_NAME` | `Ouranos.Ml` | The `app` label on Loki log lines |
@@ -114,7 +114,7 @@ OpenTelemetry tracing and metrics are configured with the standard `OTEL_*` envi
 
 1. Create your experiment within the `src/experiments` directory, declaring its options in `add_arguments`.
 2. Add your experiment class to `EXPERIMENTS` in `src/experiments/main.py`.
-3. Execute your experiment. Experiment-only dependencies (polars, matplotlib, scikit-learn) live in the `experiments` dependency group, which `uv sync` and the Docker image leave out.
+3. Execute your experiment. Experiment-only dependencies (polars) live in the `experiments` dependency group, which `uv sync` and the Docker image leave out.
 
 ```bash
 uv run --group experiments experiment {your_experiment_name} [options]
@@ -126,7 +126,28 @@ Alternatively, install every group once with `uv sync --all-groups` and run `uv 
 uv run experiment plutus_forecasting --symbol-limit 50 --epochs 20 --output-dir /tmp/plutus-scratch
 ```
 
-Add `--no-retune` to skip the genetic tuner and reuse the `tuned_params.json` already in the output directory.
+### Plutus forecasting
+
+The experiment trains on a daily CSV of one market. Export it from a pantheon database (a local one seeded from production with pantheon's `dev/seed-from-prod.sh` keeps daily VWAP, min, max and volume exact). Leave out today's partial day:
+
+```bash
+mkdir -p datasets && psql postgresql://psql:psql@localhost:5432/pantheon -c "\copy (
+  SELECT d.symbol_id AS \"symbolId\", d.bucket, d.total_spent / d.volume AS \"averagePrice\",
+         d.min_price AS \"minPrice\", d.max_price AS \"maxPrice\", d.volume
+  FROM plutus.trades_daily d
+  JOIN plutus.symbols s ON s.id = d.symbol_id JOIN plutus.markets m ON m.id = s.market_id
+  WHERE m.name = 'OSRS' AND d.volume > 0 AND d.bucket < date_trunc('day', now())
+  ORDER BY 1, 2) TO 'datasets/plutus.trades.training.daily.csv' CSV HEADER"
+uv run experiment plutus_forecasting --output-dir models/plutus-forecasting-v2
+```
+
+It keeps complete 30-day windows (as pantheon sends them) whose median daily traded value reaches `--min-traded-value` (50M). It splits them by date: the last `--test-days` (42) window end days are held out, the `--val-days` (21) before them stop training early, and a gap of 8 days between splits keeps targets from leaking. A run takes a few minutes on a GPU. It writes `metrics.json`, which scores the held-out average price per horizon for the model, last value and the 3-day median:
+
+- `median_error_pct` and `median_bias_pct`: of the predicted price against the realised one.
+- `direction_accuracy_pct`: on days the price moved.
+- `rank_ic`: Spearman correlation across symbols, per day, of the predicted and realised move from the last price. This is what pantheon's margin ranks by.
+- `path_rank_ic`: the same for the move from day 1 to day *h*, which a buyer who sees the forecast can still catch. This is the number to watch when choosing what to trade.
+- `coverage`: the share of outcomes below each predicted quantile (ideally 10/50/90).
 
 ## Contributing
 

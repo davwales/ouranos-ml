@@ -11,14 +11,14 @@ if TORCH_AVAILABLE:
     import torch
 
     from ouranos_ml.shared.inference.harness import Harness, TrainingHarness
-    from ouranos_ml.shared.inference.model import Model
 
 _CPU = torch.device("cpu")
 
 
-def _tiny_model() -> "Model":
-    """Build a tiny CPU forecasting model."""
-    return Model(input_size=2, hidden_size=4, prediction_horizon=1, output_size=2, num_layers=1, dropout=0.0)
+def _tiny_model() -> "torch.nn.Module":
+    """Build a tiny CPU model; the harness does not depend on the architecture."""
+    torch.manual_seed(0)
+    return torch.nn.Linear(2, 2)
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ def test_harness_when_predict_called_should_return_numpy_array(harness):
 
     # Assert
     assert isinstance(output, np.ndarray)
-    assert output.shape == (4, 1, 2)
+    assert output.shape == (4, 5, 2)
 
 
 def test_harness_when_load_model_with_missing_path_should_raise(harness, tmp_path):

@@ -1,0 +1,19 @@
+{
+    "architecture": "quantile_mlp",
+    "sequence_length": 30,
+    "prediction_horizon": 7,
+    "feature_fields": [
+        "average_price",
+        "min_price",
+        "max_price",
+        "volume"
+    ],
+    "quantiles": [
+        0.1,
+        0.5,
+        0.9
+    ],
+    "hidden_size": 256,
+    "members": 3,
+    "dropout": 0.1
+}
