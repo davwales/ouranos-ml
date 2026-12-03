@@ -198,7 +198,7 @@ Behavior that isn't obvious from reading one file.
 
 ## 6. Logging & observability
 
-- **Setup.** `configure_logging()` runs at `main.py` import, so every entry point and reload worker gets it. Uvicorn runs with `log_config=None, access_log=False` so its lines go through structlog too. `httpx`, `openai`, `websockets` and `matplotlib` are clamped to WARNING.
+- **Setup.** `configure_logging()` runs at `main.py` import, so every entry point and reload worker gets it. Uvicorn runs with `log_config=None, access_log=False` so its lines go through structlog too. `httpx`, `httpx2` (the `openai` SDK's HTTP client), `openai`, `websockets` and `matplotlib` are clamped to WARNING.
 - **Sinks.** Without `LOKI_BASE_URL`: a pretty console at `LOG_LEVEL`. With it: a JSON console at WARNING, plus every record pushed to Loki by `LokiPushHandler` (a background thread with batching and one retry, then the batch is dropped; it never blocks requests). Loki labels are `app` (`LOG_APP_NAME`) and `level`. In Grafana, query `{app="Ouranos.Ml"}`.
 - **TraceId.** JSON is rendered compactly (`separators=(",", ":")`). That's required: Grafana's derived field regex `"TraceId":"([0-9a-f]{32})"` links log lines to Tempo. `TraceId`/`SpanId` are added only while a recording span exists.
 - **Request logging.** `RequestLoggingMiddleware` (pure ASGI, SSE-safe) binds a `request_id` to every log line in the request, using a valid incoming `X-Request-ID` (`[A-Za-z0-9._-]{1,128}`) or else a new uuid4 hex. It echoes the id as `x-request-id`, exposes it as `request.state.request_id`, and logs one `request completed` line (or `request failed` with a traceback). `/health` skips only the completion line.
