@@ -21,10 +21,12 @@ async def unload_text_models() -> None:
     Only llama.cpp's router has these routes (at the server root, not under ``/v1``). On any other backend this
     logs a warning and changes nothing.
     """
-    root = get_settings().llm_openai_base_url.rstrip("/").removesuffix("/v1")
+    settings = get_settings()
+    root = settings.llm_openai_base_url.rstrip("/").removesuffix("/v1")
+    headers = {"Authorization": f"Bearer {settings.llm_api_key}"}
     try:
         async with (
-            httpx.AsyncClient(base_url=root, timeout=_LLM_TIMEOUT_SECONDS) as client,
+            httpx.AsyncClient(base_url=root, headers=headers, timeout=_LLM_TIMEOUT_SECONDS) as client,
             asyncio.timeout(_LLM_TIMEOUT_SECONDS),
         ):
             unloading = await _loaded_text_models(client)
