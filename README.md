@@ -84,6 +84,7 @@ Every merge to `main` publishes `ghcr.io/davwales/ouranos-ml:latest` and `:sha-<
 | GET | `/images/models` | Lists the SwarmUI image models and their defaults |
 | GET | `/images/loras` | Lists the SwarmUI LoRAs that image requests can apply |
 | POST | `/plutus/forecast` | Forecasts prices and volume from 30-point daily sequences, optionally as p10/p50/p90 bands (`samples`). `model` picks `plutus-forecasting-v2` (default; up to 7 days) or `plutus-forecasting-v1` (the original LSTM; no horizon limit) |
+| GET | `/plutus/model` | Describes a forecast model (`model`, default the configured one): sequence length, feature order, horizon, and the hold-out metrics its training run recorded |
 | GET | `/health` | Reports the health of the service and its backends |
 
 ### Configuration
