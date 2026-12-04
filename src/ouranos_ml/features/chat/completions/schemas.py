@@ -11,6 +11,7 @@ class ChatCompletionRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
     SYSTEM = "system"
+    DEVELOPER = "developer"
     TOOL = "tool"
 
 
@@ -30,15 +31,40 @@ class ToolCall(BaseSchema):
     function: ToolCallFunction
 
 
+class TextContentPart(BaseSchema):
+    """A text part of a message's content."""
+
+    type: Literal["text"] = "text"
+    text: str
+
+
+class ImageUrl(BaseSchema):
+    """The image of an image content part."""
+
+    url: str
+    """An ``http(s)`` URL or a base64 ``data:`` URL."""
+    detail: Literal["auto", "low", "high"] | None = None
+
+
+class ImageContentPart(BaseSchema):
+    """An image part of a user message's content, for vision models."""
+
+    type: Literal["image_url"]
+    image_url: ImageUrl = Field(alias="image_url", validation_alias=AliasChoices("imageUrl", "image_url"))
+
+
+ContentPart = Annotated[TextContentPart | ImageContentPart, Field(discriminator="type")]
+
+
 class RequestMessage(BaseSchema):
     """Represents a single request message in the chat.
 
-    An assistant message may carry ``tool_calls`` instead of ``content``, and a ``tool`` message answers
-    one of them by ``tool_call_id``.
+    ``content`` is a string or a list of parts; only user messages may carry image parts. An assistant message may
+    carry ``tool_calls`` instead of ``content``, and a ``tool`` message answers one of them by ``tool_call_id``.
     """
 
     role: ChatCompletionRole
-    content: str | None = None
+    content: str | list[ContentPart] | None = None
     tool_calls: list[ToolCall] | None = None
     tool_call_id: str | None = None
 
@@ -50,6 +76,9 @@ class RequestMessage(BaseSchema):
             raise ValueError("'tool_call_id' is required on tool messages and not allowed on others")
         if self.content is None and not self.tool_calls:
             raise ValueError("'content' is required unless the message has 'tool_calls'")
+        if self.role != ChatCompletionRole.USER and isinstance(self.content, list):
+            if any(isinstance(part, ImageContentPart) for part in self.content):
+                raise ValueError("Only user messages can have 'image_url' content parts")
         return self
 
 

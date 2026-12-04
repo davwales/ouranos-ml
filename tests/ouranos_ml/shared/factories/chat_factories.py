@@ -1,5 +1,6 @@
 """Factory functions for creating chat completion test data."""
 
+from typing import Literal
 from unittest.mock import MagicMock
 
 from openai.types.chat.chat_completion_chunk import (
@@ -19,8 +20,11 @@ from ouranos_ml.features.chat.completions.schemas import (
     ChatCompletionsResponse,
     Choice,
     ChoiceMessage,
+    ContentPart,
     FunctionDefinition,
     FunctionTool,
+    ImageContentPart,
+    ImageUrl,
     JSONSchemaConfig,
     RequestMessage,
     ResponseFormat,
@@ -34,10 +38,19 @@ from ouranos_ml.features.chat.completions.schemas import (
 def make_request_message(
     *,
     role: ChatCompletionRole = ChatCompletionRole.USER,
-    content: str = "Hello, world",
+    content: str | list[ContentPart] = "Hello, world",
 ) -> RequestMessage:
     """Create a RequestMessage with sensible defaults."""
     return RequestMessage(role=role, content=content)
+
+
+def make_image_part(
+    *,
+    url: str = "data:image/png;base64,iVBORw0KGgo=",
+    detail: Literal["auto", "low", "high"] | None = None,
+) -> ImageContentPart:
+    """Create an image content part with sensible defaults."""
+    return ImageContentPart(type="image_url", image_url=ImageUrl(url=url, detail=detail))
 
 
 def make_tool_call(

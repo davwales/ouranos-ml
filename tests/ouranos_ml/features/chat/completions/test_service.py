@@ -13,6 +13,7 @@ from ouranos_ml.features.chat.completions.schemas import (
     ResponseFormatJSONObject,
     ResponseFormatText,
     StreamOptions,
+    TextContentPart,
     Usage,
 )
 from ouranos_ml.features.chat.completions.service import (
@@ -29,6 +30,7 @@ from tests.ouranos_ml.shared.factories.chat_factories import (
     make_chunk,
     make_delta_tool_call,
     make_function_tool,
+    make_image_part,
     make_json_schema_response_format,
     make_request_message,
     make_tool_call,
@@ -859,3 +861,56 @@ async def test_open_stream_when_low_vram_mode_should_hold_the_text_turn_until_th
 async def _take_turn(workload: Workload) -> None:
     async with exclusive(workload):
         pass
+
+
+def test_convert_message_when_developer_role_should_return_developer_param():
+    # Arrange
+    message = make_request_message(role=ChatCompletionRole.DEVELOPER, content="Answer briefly.")
+
+    # Act
+    result = _convert_message(message)
+
+    # Assert
+    assert result == {"role": "developer", "content": "Answer briefly."}
+
+
+def test_convert_message_when_user_has_image_parts_should_forward_them_and_omit_unset_detail():
+    # Arrange
+    message = make_request_message(
+        content=[
+            TextContentPart(text="Compare these."),
+            make_image_part(url="https://example.com/a.png"),
+            make_image_part(url="data:image/png;base64,AAAA", detail="high"),
+        ]
+    )
+
+    # Act
+    result = _convert_message(message)
+
+    # Assert
+    assert result == {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "Compare these."},
+            {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA", "detail": "high"}},
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "role",
+    [ChatCompletionRole.SYSTEM, ChatCompletionRole.DEVELOPER, ChatCompletionRole.ASSISTANT],
+)
+def test_convert_message_when_other_role_has_text_parts_should_forward_them(role: ChatCompletionRole):
+    # Arrange
+    message = make_request_message(role=role, content=[TextContentPart(text="one"), TextContentPart(text="two")])
+
+    # Act
+    result = _convert_message(message)
+
+    # Assert
+    assert result == {
+        "role": role.value,
+        "content": [{"type": "text", "text": "one"}, {"type": "text", "text": "two"}],
+    }
