@@ -7,7 +7,7 @@ import pytest
 from websockets.exceptions import ConnectionClosedError, InvalidStatus
 
 from ouranos_ml.shared.domain.core.settings import get_settings
-from ouranos_ml.shared.infra.clients.swarmui_client import SwarmUIClient, get_swarmui_client
+from ouranos_ml.shared.infra.clients.swarmui_client import SwarmUIClient, close_swarmui_client, get_swarmui_client
 from ouranos_ml.shared.infra.swarmui.errors import (
     SwarmUIError,
     SwarmUIInvalidSessionError,
@@ -367,3 +367,31 @@ def test_get_swarmui_client_when_configured_should_return_cached_client():
     # Assert
     assert isinstance(first, SwarmUIClient)
     assert first is second
+
+
+@pytest.mark.asyncio
+async def test_close_swarmui_client_when_client_exists_should_close_it_and_forget_it():
+    # Arrange
+    get_swarmui_client.cache_clear()
+    settings = MagicMock(swarmui_base_url=BASE_URL, swarmui_token="")
+    with patch("ouranos_ml.shared.infra.clients.swarmui_client.get_settings", return_value=settings):
+        client = get_swarmui_client()
+
+    # Act
+    await close_swarmui_client()
+
+    # Assert
+    assert client._http.is_closed
+    assert get_swarmui_client.cache_info().currsize == 0
+
+
+@pytest.mark.asyncio
+async def test_close_swarmui_client_when_no_client_exists_should_not_create_one():
+    # Arrange
+    get_swarmui_client.cache_clear()
+
+    # Act
+    await close_swarmui_client()
+
+    # Assert
+    assert get_swarmui_client.cache_info().currsize == 0

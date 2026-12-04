@@ -28,7 +28,7 @@ uv run cz bump                # Cut a release: bump the version from commit mess
 
 ## 2. Layout
 
-- **`src/ouranos_ml/`**: the API service. `main.py` mounts one router per domain; features live under `features/`, cross-feature code under `shared/`.
+- **`src/ouranos_ml/`**: the API service. `main.py` mounts one router per domain; features live under `features/`, cross-feature code under `shared/`. `lifespan.py` is the app's startup and shutdown: it loads the default Plutus model before the first request, and on shutdown waits (bounded) for pending image interrupts, then closes the cached LLM and SwarmUI clients. Tests cover it without importing `main`.
 - **`src/experiments/`**: model training. An experiment subclasses `BaseExperiment` (an ABC), sets `NAME`, implements `add_arguments()` and `run()`, and is registered by adding its class to `EXPERIMENTS` in `src/experiments/main.py`. Each experiment is an argparse subcommand, and parsed options are passed to its `__init__` as keyword arguments. Training reuses `Model`/`TrainingHarness` from `ouranos_ml.shared.inference`.
 - **`models/`** (repo root): trained artifacts, one versioned directory per model (e.g. `models/plutus-forecasting-v2/` with `model.pth`, `params.json` and the experiment's hold-out scores in `metrics.json`). `MODELS_DIR` locates them, `PLUTUS_FORECAST_MODEL_NAME` sets the default, and requests may pick another (§5).
 
@@ -188,14 +188,14 @@ Behavior that isn't obvious from reading one file.
 - v2's training and serving share `shared/inference/model.py`. `window_features()` computes scale-free features (log-returns, distance from rolling means, range, where the average sat between min and max, volume vs its mean, log traded value and price level) from the raw float64 window. Normalization statistics are buffers in the state dict. The model outputs p10/p50/p90 offsets per day and field: prices as log-ratios to the last average price, volume as a log-ratio to the window's mean `log1p(volume)`. `to_levels()` decodes them. The output averages `members` independently trained MLPs.
 - A v2 point is the p50. With `samples` set, each prediction is a `{lower, median, upper}` band (p10/p50/p90), on v2 straight from the quantile heads (the value of `samples` is ignored).
 - **What the forecast is good for.** Pantheon's margin compares a prediction with the last average price, which nobody can still buy at. Ranked by that, day 1 mostly picks up noise that reverts the next day. The tradeable signal is the predicted path from day 1 to day 7 (buy at tomorrow's average, sell at day 7's). `metrics.json` reports both, as `rank_ic` and `path_rank_ic`, next to last-value and 3-day-median baselines. The experiment section of the README has the numbers and the evaluation recipe.
-- `get_forecast_generator(model_name)` caches each model per process; `/health` loads only the default one. A failed load isn't cached and retries. A retrained model needs a restart.
+- `get_forecast_generator(model_name)` caches each model per process. The default one is loaded at startup (a failure is logged and the service still starts); others load on first use. A failed load isn't cached and retries. A retrained model needs a restart.
 
 ### Health (`/health`)
 - Runs the `llm`, `gpu`, `swarmui` and `plutus` checks concurrently. Each is `async (timeout) -> HealthCheck`. The blocking ones run in a thread and ignore the timeout.
 - Aggregate: any `unhealthy` → unhealthy, else any `degraded` → degraded, else all `not_configured` → not_configured, else healthy. A check that raises counts as `unhealthy`. Checks themselves report optional backends (SwarmUI, Plutus, GPU on CPU) as `degraded`/`not_configured`, so those never mark the LLM features unhealthy.
 - Returns 503 only when the aggregate is unhealthy. Pantheon's health check treats any 2xx as healthy.
 - Pantheon polls continuously, so a check logs one `health check failed` warning when it enters failure and one `health check recovered` info when it recovers, with no traceback. There are two known gaps. Timeouts log nothing. A failing Plutus load logs the loader's own errors on every poll, because failed loads aren't cached.
-- The first Plutus probe pays the model load and doubles as warmup.
+- The Plutus model is already loaded at startup, so the probe is a cache hit unless that load failed.
 
 ---
 

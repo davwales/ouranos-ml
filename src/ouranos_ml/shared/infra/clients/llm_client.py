@@ -20,3 +20,10 @@ def get_openai_client() -> AsyncOpenAI:
         timeout=httpx.Timeout(settings.llm_timeout_seconds, connect=_CONNECT_TIMEOUT_SECONDS),
         max_retries=settings.llm_max_retries,
     )
+
+
+async def close_openai_client() -> None:
+    """Close the cached client's connections, if one was created."""
+    if get_openai_client.cache_info().currsize:
+        await get_openai_client().close()
+        get_openai_client.cache_clear()

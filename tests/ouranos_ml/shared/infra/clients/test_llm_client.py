@@ -3,7 +3,7 @@ import pytest
 from openai import AsyncOpenAI
 
 from ouranos_ml.shared.domain.core.settings import get_settings
-from ouranos_ml.shared.infra.clients.llm_client import get_openai_client
+from ouranos_ml.shared.infra.clients.llm_client import close_openai_client, get_openai_client
 
 
 def test_get_openai_client_when_called_should_return_async_openai() -> None:
@@ -93,3 +93,31 @@ def test_get_openai_client_when_llm_api_key_set_should_send_it_to_the_backend(
 
     # Assert
     assert client.api_key == "backend-key"
+
+
+@pytest.mark.asyncio
+async def test_close_openai_client_when_client_exists_should_close_it_and_forget_it() -> None:
+    """Test that closing releases the cached client's connections and the next call builds a new client."""
+    # Arrange
+    get_openai_client.cache_clear()
+    client = get_openai_client()
+
+    # Act
+    await close_openai_client()
+
+    # Assert
+    assert client.is_closed()
+    assert get_openai_client() is not client
+
+
+@pytest.mark.asyncio
+async def test_close_openai_client_when_no_client_exists_should_not_create_one() -> None:
+    """Test that closing without a cached client is a no-op."""
+    # Arrange
+    get_openai_client.cache_clear()
+
+    # Act
+    await close_openai_client()
+
+    # Assert
+    assert get_openai_client.cache_info().currsize == 0
