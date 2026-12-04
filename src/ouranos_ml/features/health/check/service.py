@@ -111,8 +111,8 @@ def check_gpu() -> HealthCheck:
 def check_plutus() -> HealthCheck:
     """Check if the default Plutus forecast model artifact loads.
 
-    Loading goes through the cached forecast generator, so the first probe pays the model load (and warms it for
-    forecast requests). Missing artifacts are NOT_CONFIGURED; other load failures are DEGRADED rather than UNHEALTHY,
+    Loading goes through the cached forecast generator, which startup has already filled unless that load failed
+    (then every probe retries it). Missing artifacts are NOT_CONFIGURED; other load failures are DEGRADED rather than UNHEALTHY,
     for the same reason as SwarmUI.
     """
     settings = get_settings()

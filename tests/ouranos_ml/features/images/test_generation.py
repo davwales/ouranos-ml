@@ -941,3 +941,46 @@ async def test_open_stream_when_low_vram_mode_and_model_unknown_should_give_the_
 
     # Assert
     assert unloaded == ["text", "swarmui", "swarmui"]
+
+
+@pytest.mark.asyncio
+async def test_finish_interrupts_when_an_interrupt_is_pending_should_wait_for_it():
+    # Arrange
+    interrupted = asyncio.Event()
+
+    async def interrupt() -> None:
+        await asyncio.sleep(0)
+        interrupted.set()
+
+    task = asyncio.create_task(interrupt())
+    generation._background_tasks.add(task)
+    task.add_done_callback(generation._background_tasks.discard)
+
+    # Act
+    await generation.finish_interrupts(1.0)
+
+    # Assert
+    assert interrupted.is_set()
+
+
+@pytest.mark.asyncio
+async def test_finish_interrupts_when_an_interrupt_hangs_should_give_up_after_the_timeout():
+    # Arrange
+    task = asyncio.create_task(asyncio.sleep(60))
+    generation._background_tasks.add(task)
+    task.add_done_callback(generation._background_tasks.discard)
+
+    # Act
+    with patch("ouranos_ml.features.images.generation.logger") as logger:
+        await generation.finish_interrupts(0.01)
+
+    # Assert
+    assert not task.done()
+    logger.warning.assert_called_once_with("image generation interrupts abandoned at shutdown", count=1)
+    task.cancel()
+
+
+@pytest.mark.asyncio
+async def test_finish_interrupts_when_nothing_is_pending_should_return():
+    # Act & Assert
+    await generation.finish_interrupts(1.0)

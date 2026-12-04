@@ -12,6 +12,7 @@ from ouranos_ml.features.images.router import images_router
 from ouranos_ml.features.models.router import models_router
 from ouranos_ml.features.plutus.router import plutus_router
 from ouranos_ml.features.responses.router import responses_router
+from ouranos_ml.lifespan import lifespan
 from ouranos_ml.shared.auth import ApiKeyMiddleware
 from ouranos_ml.shared.domain.core.settings import get_settings
 from ouranos_ml.shared.infra.openai.errors import register_openai_error_handler
@@ -26,6 +27,7 @@ app = FastAPI(
     title="Ouranos ML",
     version=importlib.metadata.version("ouranos-ml"),
     description="OpenAI-compatible LLM, embeddings, and image generation proxies, plus Plutus financial forecasting.",
+    lifespan=lifespan,
 )
 
 # Added first, so it is innermost: its 401s are logged and get the request id and CORS headers, and CORS answers

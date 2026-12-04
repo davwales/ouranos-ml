@@ -52,8 +52,8 @@ def load_forecast_generator(model_name: str) -> ForecastGenerator:
 def get_forecast_generator(model_name: str) -> ForecastGenerator:
     """Load each model once per process.
 
-    An artifact is loaded on the first forecast request (or health probe) that uses it; a failed load is not cached,
-    so the next call retries. Restart the service to pick up a retrained model.
+    The default model is loaded at startup (``ouranos_ml.lifespan``), any other on the first forecast request that
+    uses it. A failed load is not cached, so the next call retries. Restart the service to pick up a retrained model.
     """
     with start_operation("plutus.load_model", metric_attributes={"plutus.model": model_name}):
         return load_forecast_generator(model_name)

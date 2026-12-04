@@ -69,6 +69,10 @@ class SwarmUIClient:
         """Interrupt every generation running or queued in the session."""
         await self.call("InterruptAll", session_id, other_sessions=False)
 
+    async def aclose(self) -> None:
+        """Close the HTTP connections."""
+        await self._http.aclose()
+
     async def fetch_file(self, path: str) -> bytes:
         """GET a saved output, e.g. a ``View/...`` image path from a generation."""
         try:
@@ -137,3 +141,10 @@ def get_swarmui_client() -> SwarmUIClient:
     if not settings.swarmui_base_url:
         raise SwarmUINotConfiguredError("Image generation is not configured (SWARMUI_BASE_URL is unset)")
     return SwarmUIClient(settings.swarmui_base_url, token=settings.swarmui_token)
+
+
+async def close_swarmui_client() -> None:
+    """Close the cached client's connections, if one was created."""
+    if get_swarmui_client.cache_info().currsize:
+        await get_swarmui_client().aclose()
+        get_swarmui_client.cache_clear()

@@ -409,6 +409,15 @@ def _interrupt_in_background(generation: _Generation) -> None:
     task.add_done_callback(_background_tasks.discard)
 
 
+async def finish_interrupts(timeout: float) -> None:
+    """Wait up to ``timeout`` seconds for pending interrupts, so shutdown doesn't leave SwarmUI generating."""
+    if not _background_tasks:
+        return
+    _, pending = await asyncio.wait(set(_background_tasks), timeout=timeout)
+    if pending:
+        logger.warning("image generation interrupts abandoned at shutdown", count=len(pending))
+
+
 class _Translator:
     """Turns SwarmUI WebSocket messages into our events, tracking sequence numbers, stage, and progress."""
 
