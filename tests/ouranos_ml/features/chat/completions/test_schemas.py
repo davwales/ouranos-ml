@@ -12,10 +12,11 @@ from ouranos_ml.features.chat.completions.schemas import (
     ResponseFormatJSONSchema,
     ResponseFormatText,
     StreamOptions,
+    TextContentPart,
     Usage,
 )
 from pydantic import ValidationError
-from tests.ouranos_ml.shared.factories.chat_factories import make_json_schema_response_format
+from tests.ouranos_ml.shared.factories.chat_factories import make_image_part, make_json_schema_response_format
 
 
 def test_request_message_serialization_when_populated_should_use_camel_case():
@@ -407,3 +408,60 @@ def test_chunk_delta_when_tool_call_piece_has_unset_fields_should_omit_them():
 
     # Assert
     assert data["tool_calls"] == [{"index": 0, "function": {"arguments": "}"}}]
+
+
+def test_request_message_when_role_is_developer_should_validate():
+    # Act
+    message = RequestMessage.model_validate({"role": "developer", "content": "Answer briefly."})
+
+    # Assert
+    assert message.role == ChatCompletionRole.DEVELOPER
+
+
+@pytest.mark.parametrize("image_key", ["image_url", "imageUrl"])
+def test_request_message_when_user_content_has_text_and_image_parts_should_validate(image_key: str):
+    # Arrange
+    data = {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "What is in this image?"},
+            {"type": "image_url", image_key: {"url": "https://example.com/cat.png", "detail": "low"}},
+        ],
+    }
+
+    # Act
+    message = RequestMessage.model_validate(data)
+
+    # Assert
+    assert message.content == [
+        TextContentPart(text="What is in this image?"),
+        make_image_part(url="https://example.com/cat.png", detail="low"),
+    ]
+
+
+@pytest.mark.parametrize("role", ["system", "developer", "assistant"])
+def test_request_message_when_other_role_has_text_parts_should_validate(role: str):
+    # Act
+    message = RequestMessage.model_validate({"role": role, "content": [{"type": "text", "text": "Hi"}]})
+
+    # Assert
+    assert message.content == [TextContentPart(text="Hi")]
+
+
+@pytest.mark.parametrize("role", ["system", "developer", "assistant"])
+def test_request_message_when_other_role_has_image_part_should_raise_validation_error(role: str):
+    # Arrange
+    data = {"role": role, "content": [{"type": "image_url", "image_url": {"url": "https://example.com/cat.png"}}]}
+
+    # Act & Assert
+    with pytest.raises(ValidationError, match="Only user messages can have 'image_url' content parts"):
+        RequestMessage.model_validate(data)
+
+
+def test_request_message_when_content_part_type_unknown_should_raise_validation_error():
+    # Arrange
+    data = {"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": "AAAA", "format": "wav"}}]}
+
+    # Act & Assert
+    with pytest.raises(ValidationError):
+        RequestMessage.model_validate(data)

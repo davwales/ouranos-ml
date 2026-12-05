@@ -7,6 +7,10 @@ from openai import AsyncStream
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
     ChatCompletionChunk,
+    ChatCompletionContentPartImageParam,
+    ChatCompletionContentPartParam,
+    ChatCompletionContentPartTextParam,
+    ChatCompletionDeveloperMessageParam,
     ChatCompletionFunctionToolParam,
     ChatCompletionMessageFunctionToolCallParam,
     ChatCompletionMessageParam,
@@ -17,6 +21,7 @@ from openai.types.chat import (
     ChatCompletionUserMessageParam,
 )
 from openai.types.chat.chat_completion_chunk import ChoiceDelta
+from openai.types.chat.chat_completion_content_part_image_param import ImageURL as ImageURLParam
 from openai.types.chat.completion_create_params import CompletionCreateParamsStreaming
 from openai.types.chat.completion_create_params import ResponseFormat as ResponseFormatParam
 from openai.types.shared_params import FunctionDefinition as FunctionDefinitionParam
@@ -35,7 +40,9 @@ from ouranos_ml.features.chat.completions.schemas import (
     ChunkChoice,
     ChunkDelta,
     ChunkToolCall,
+    ContentPart,
     FunctionTool,
+    ImageContentPart,
     NamedToolChoice,
     RequestMessage,
     ResponseFormat,
@@ -43,6 +50,7 @@ from ouranos_ml.features.chat.completions.schemas import (
     ResponseFormatJSONSchema,
     ResponseFormatText,
     StreamOptions,
+    TextContentPart,
     ToolCall,
     ToolCallFunction,
     ToolChoiceMode,
@@ -268,19 +276,45 @@ def _to_response_format_param(response_format: ResponseFormat) -> ResponseFormat
 
 def _convert_message(message: RequestMessage) -> ChatCompletionMessageParam:
     """Convert a message; the schema guarantees ``content`` is set on every role but a tool-calling assistant."""
-    content = message.content or ""
-    if message.role == ChatCompletionRole.SYSTEM:
-        return ChatCompletionSystemMessageParam(role="system", content=content)
     if message.role == ChatCompletionRole.USER:
-        return ChatCompletionUserMessageParam(role="user", content=content)
+        if isinstance(message.content, list):
+            return ChatCompletionUserMessageParam(role="user", content=[_to_part_param(p) for p in message.content])
+        return ChatCompletionUserMessageParam(role="user", content=message.content or "")
+    content = _to_text_param(message.content)
+    if message.role == ChatCompletionRole.SYSTEM:
+        return ChatCompletionSystemMessageParam(role="system", content=content or "")
+    if message.role == ChatCompletionRole.DEVELOPER:
+        return ChatCompletionDeveloperMessageParam(role="developer", content=content or "")
     if message.role == ChatCompletionRole.ASSISTANT:
-        param = ChatCompletionAssistantMessageParam(role="assistant", content=message.content)
+        param = ChatCompletionAssistantMessageParam(role="assistant", content=content)
         if message.tool_calls:
             param["tool_calls"] = [_to_tool_call_param(call) for call in message.tool_calls]
         return param
     if message.role == ChatCompletionRole.TOOL:
-        return ChatCompletionToolMessageParam(role="tool", content=content, tool_call_id=message.tool_call_id or "")
+        return ChatCompletionToolMessageParam(
+            role="tool", content=content or "", tool_call_id=message.tool_call_id or ""
+        )
     raise ValueError(f"Unsupported message type '{message.role}'.")
+
+
+def _to_text_param(content: str | list[ContentPart] | None) -> str | list[ChatCompletionContentPartTextParam] | None:
+    """Content of a message that takes no images; the schema guarantees its parts are all text."""
+    if not isinstance(content, list):
+        return content
+    return [
+        ChatCompletionContentPartTextParam(type="text", text=part.text)
+        for part in content
+        if isinstance(part, TextContentPart)
+    ]
+
+
+def _to_part_param(part: TextContentPart | ImageContentPart) -> ChatCompletionContentPartParam:
+    if isinstance(part, TextContentPart):
+        return ChatCompletionContentPartTextParam(type="text", text=part.text)
+    image_url = ImageURLParam(url=part.image_url.url)
+    if part.image_url.detail is not None:
+        image_url["detail"] = part.image_url.detail
+    return ChatCompletionContentPartImageParam(type="image_url", image_url=image_url)
 
 
 def _to_tool_call_param(call: ToolCall) -> ChatCompletionMessageFunctionToolCallParam:
