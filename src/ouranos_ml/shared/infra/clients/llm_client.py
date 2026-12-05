@@ -13,7 +13,7 @@ def get_openai_client() -> AsyncOpenAI:
     """Creates the OpenAI-compatible client for the LLM service."""
     settings = get_settings()
     return AsyncOpenAI(
-        api_key="ouranos_ml",
+        api_key=settings.llm_api_key,
         base_url=settings.llm_openai_base_url,
         # Non-streaming backends send nothing until generation ends, so the read timeout bounds the whole call;
         # connect stays short so an unreachable backend fails fast.

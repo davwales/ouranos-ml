@@ -93,7 +93,9 @@ Settings are read from environment variables or a `.env` file in the working dir
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `API_KEY` | empty | When set, every endpoint except `/health` requires `Authorization: Bearer <key>` and answers a 401 without it; empty leaves the API open |
 | `LLM_OPENAI_BASE_URL` | `http://localhost:11434/v1` | OpenAI-compatible LLM backend (llama.cpp, Ollama, ...) |
+| `LLM_API_KEY` | `ouranos_ml` | Bearer key sent to the LLM backend, for one started with `--api-key`; backends without a key ignore it |
 | `HEALTH_CHECK_TIMEOUT_SECONDS` | `5.0` | Timeout for each backend probe in `/health` |
 | `PORT` | `8000` | Port the API listens on |
 | `MODELS_DIR` | `models` | Directory holding trained model artifacts |
