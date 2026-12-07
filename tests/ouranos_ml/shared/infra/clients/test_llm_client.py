@@ -1,6 +1,5 @@
-import httpx
 import pytest
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, Timeout
 
 from ouranos_ml.shared.domain.core.settings import get_settings
 from ouranos_ml.shared.infra.clients.llm_client import get_openai_client
@@ -57,7 +56,7 @@ def test_get_openai_client_when_called_should_use_default_timeout_and_no_retries
     client = get_openai_client()
 
     # Assert
-    assert client.timeout == httpx.Timeout(300.0, connect=5.0)
+    assert client.timeout == Timeout(300.0, connect=5.0)
     assert client.max_retries == 0
 
 
@@ -75,5 +74,5 @@ def test_get_openai_client_when_env_vars_set_should_use_configured_timeout_and_r
     client = get_openai_client()
 
     # Assert
-    assert client.timeout == httpx.Timeout(12.5, connect=5.0)
+    assert client.timeout == Timeout(12.5, connect=5.0)
     assert client.max_retries == 3
