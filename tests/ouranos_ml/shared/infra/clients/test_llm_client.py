@@ -77,3 +77,19 @@ def test_get_openai_client_when_env_vars_set_should_use_configured_timeout_and_r
     # Assert
     assert client.timeout == httpx.Timeout(12.5, connect=5.0)
     assert client.max_retries == 3
+
+
+def test_get_openai_client_when_llm_api_key_set_should_send_it_to_the_backend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test that get_openai_client authenticates with the configured key instead of the placeholder."""
+    # Arrange
+    monkeypatch.setenv("LLM_API_KEY", "backend-key")
+    get_openai_client.cache_clear()
+    get_settings.cache_clear()
+
+    # Act
+    client = get_openai_client()
+
+    # Assert
+    assert client.api_key == "backend-key"

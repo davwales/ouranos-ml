@@ -57,6 +57,7 @@ src/ouranos_ml/shared/
 │   ├── loki.py                 # LokiPushHandler: batched background push to Loki
 │   ├── middleware.py           # RequestLoggingMiddleware: request ids, one log line per request, JSON 500s
 │   └── trace_context.py        # add_trace_context(): TraceId/SpanId on log lines
+├── auth/                       # ApiKeyMiddleware: optional bearer key on everything but /health (API_KEY)
 ├── telemetry/                  # start_operation() / OperationSpan: span + <name>.duration + outcome (§6)
 ├── low_vram/             # exclusive() / exclusive_stream(): one kind of model on the GPU at a time (§5)
 ├── domain/
@@ -125,10 +126,12 @@ Placement rules:
   | `openai.APITimeoutError` / other `openai.APIError` | 504 / 502 | `{"error": {"message", "type": "server_error"}}` |
   | `SwarmUINotConfiguredError` / `Unavailable` / `ModelNotFound` / `UnsupportedModel` / `Timeout` / other `SwarmUIError` | 503 / 502 / 404 / 400 / 504 / 502 | `{"error": {"message", "type"}}` |
   | request validation | 422 | FastAPI default |
+  | missing or wrong API key (only when `API_KEY` is set) | 401 | `{"error": {"message", "type": "invalid_request_error", "code": "invalid_api_key"}}`, written by `ApiKeyMiddleware` |
   | anything else (before the response starts) | 500 | `{"error": {"message", "type": "server_error", "request_id"}}`, written by `RequestLoggingMiddleware` |
 
   The 500 is deliberately produced by the middleware, not an `Exception` handler. Starlette runs exception handlers in its outer `ServerErrorMiddleware`, after the request contextvars are cleared and outside the CORS and request-id wrappers. After an SSE response has started, `/responses` and `/images` end the stream with a final `error` event; `/chat/completions` re-raises and ends the connection.
 - **Logging levels.** `debug` at handler/service entry and on success. `info` for milestones (model loading, forecast requests, image generation requested/complete). `warning` for degraded paths. `error` with `exc_info=True` for failures, then re-raise. Log counts and ids, never message contents, prompts, or price sequences.
+- **Auth.** Off by default. With `API_KEY` set, `ApiKeyMiddleware` requires `Authorization: Bearer <key>` on every path except `/health` (so `/docs` and `/openapi.json` need it too). It is added first, so it is innermost: 401s are logged and carry the request id and CORS headers, and CORS answers preflights before they reach it. `LLM_API_KEY` is the separate key this service sends to the LLM backend (SDK client and the low VRAM unloader).
 - **CORS.** Fully open (`allow_origins=["*"]`, no credentials, exposes `X-Request-ID`). `CORSMiddleware` is added last, so it is outermost and wraps the middleware's JSON 500s.
 - **Style.** Ruff config is in `pyproject.toml`: line length 120, Google docstrings, double quotes. `pydantic` is configured as first-party for isort on purpose, so its imports sort after `ouranos_ml`. Leave them as they are. Python 3.12+.
 
