@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 
 dependencies = [
-    "fastapi>=0.141,<0.166",
+    "fastapi>=0.141,<0.168",
     "httpx>=0.28.1,<0.30.0",
     "numpy~=2.5.0",
     "openai~=2.37.0",
@@ -20,7 +20,7 @@ dependencies = [
     "pydantic-settings>=2.15,<2.17",
     "structlog~=26.1.0",
     "torch>=2.14,<2.16",
-    "uvicorn>=0.52,<0.56",
+    "uvicorn>=0.52,<0.57",
     "websockets~=17.2",
 ]
 
