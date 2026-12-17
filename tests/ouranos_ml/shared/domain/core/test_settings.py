@@ -25,7 +25,9 @@ def test_settings_when_defaults_should_have_expected_values() -> None:
 
     # Assert
     assert defaults["port"].default == 8000
+    assert defaults["api_key"].default == ""
     assert defaults["llm_openai_base_url"].default == "http://localhost:11434/v1"
+    assert defaults["llm_api_key"].default == "ouranos_ml"
     assert defaults["health_check_timeout_seconds"].default == 5.0
     assert defaults["log_level"].default == "INFO"
     assert defaults["log_json"].default is None

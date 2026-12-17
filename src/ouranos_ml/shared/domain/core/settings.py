@@ -6,7 +6,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Configurable values for the Ouranos ML application."""
 
+    api_key: str = ""
     llm_openai_base_url: str = "http://localhost:11434/v1"
+    llm_api_key: str = "ouranos_ml"
     llm_timeout_seconds: float = 300.0
     llm_max_retries: int = 0
     health_check_timeout_seconds: float = 5.0
