@@ -1,6 +1,6 @@
 from collections.abc import AsyncGenerator
 
-import httpx
+import httpx2
 import openai
 import pytest
 from fastapi import FastAPI
@@ -8,7 +8,7 @@ from httpx import ASGITransport, AsyncClient
 
 from ouranos_ml.shared.infra.openai.errors import register_openai_error_handler
 
-_UPSTREAM_REQUEST = httpx.Request("POST", "http://upstream/v1/responses")
+_UPSTREAM_REQUEST = httpx2.Request("POST", "http://upstream/v1/responses")
 
 
 def _build_app() -> FastAPI:
@@ -17,7 +17,7 @@ def _build_app() -> FastAPI:
 
     @application.post("/upstream/{status_code}")
     async def _upstream(status_code: int, dict_body: bool = True) -> dict:
-        response = httpx.Response(status_code, request=_UPSTREAM_REQUEST)
+        response = httpx2.Response(status_code, request=_UPSTREAM_REQUEST)
         body = (
             {"message": "upstream says no", "type": "upstream_type", "param": "p", "code": "c"} if dict_body else None
         )
