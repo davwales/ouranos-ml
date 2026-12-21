@@ -1,4 +1,4 @@
-FROM ghcr.io/astral-sh/uv:0.13 AS uv
+FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
 # A plain Python base: the venv's torch wheels bring their own CUDA libraries (nvidia-* packages), and the container
 # runtime injects the driver, so a CUDA or PyTorch base image would only add a second, unused copy.
