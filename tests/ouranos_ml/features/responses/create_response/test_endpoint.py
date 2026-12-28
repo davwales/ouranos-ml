@@ -1,7 +1,7 @@
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
+import httpx2
 import openai
 import pytest
 from fastapi import FastAPI
@@ -165,7 +165,7 @@ async def test_create_response_endpoint_when_model_missing_should_return_422(asy
 async def test_create_response_endpoint_when_upstream_404_should_forward_status_and_error(async_client):
     # Arrange
     upstream_body = {"message": "model 'x' not found", "type": "not_found_error", "param": None, "code": None}
-    upstream_response = httpx.Response(404, request=httpx.Request("POST", "http://upstream/v1/responses"))
+    upstream_response = httpx2.Response(404, request=httpx2.Request("POST", "http://upstream/v1/responses"))
     client = MagicMock()
     client.responses.create = AsyncMock(
         side_effect=openai.NotFoundError("model 'x' not found", response=upstream_response, body=upstream_body)
@@ -185,7 +185,7 @@ async def test_create_response_endpoint_when_stream_open_fails_should_return_sta
     # Arrange
     client = MagicMock()
     client.responses.create = AsyncMock(
-        side_effect=openai.APIConnectionError(request=httpx.Request("POST", "http://upstream/v1/responses"))
+        side_effect=openai.APIConnectionError(request=httpx2.Request("POST", "http://upstream/v1/responses"))
     )
 
     # Act
@@ -267,7 +267,7 @@ async def test_create_response_endpoint_when_stream_fails_midway_should_end_with
     # Arrange
     upstream_events = make_text_stream_events()[:3]
     mock_stream = make_mock_stream(upstream_events)
-    mock_stream.__aiter__.return_value = _FailingIterator(upstream_events, httpx.ReadError("connection reset"))
+    mock_stream.__aiter__.return_value = _FailingIterator(upstream_events, httpx2.ReadError("connection reset"))
     client = MagicMock()
     client.responses.create = AsyncMock(return_value=mock_stream)
     payload = {"model": "test-model", "input": "Hello", "stream": True}

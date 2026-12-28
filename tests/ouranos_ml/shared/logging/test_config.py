@@ -184,5 +184,5 @@ def test_configure_logging_when_noisy_loggers_should_be_restricted_to_warning() 
     configure_logging(_settings())
 
     # Assert
-    for name in ("httpx", "openai", "matplotlib"):
+    for name in ("httpx", "httpx2", "openai", "matplotlib"):
         assert logging.getLogger(name).level == logging.WARNING
