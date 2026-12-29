@@ -33,6 +33,7 @@ async def test_unload_text_models_when_a_model_is_loaded_should_unload_only_it_a
         ("GET", "http://localhost:11434/models"),
     ]
     assert requests[1].content == b'{"model":"chat"}'
+    assert {request.headers["authorization"] for request in requests} == {"Bearer ouranos_ml"}
 
 
 @pytest.mark.asyncio
