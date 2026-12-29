@@ -71,15 +71,15 @@ class SwarmUIClient:
 
     async def fetch_file(self, path: str) -> bytes:
         """GET a saved output, e.g. a ``View/...`` image path from a generation."""
+        return (await self._get(path)).content
+
+    async def comfy(self, route: str) -> dict[str, Any]:
+        """GET a route of SwarmUI's first ComfyUI backend, through its passthrough, and return the JSON reply."""
+        path = f"ComfyBackendDirect/{route}"
         try:
-            response = await self._http.get(f"/{path.lstrip('/')}")
-        except httpx.TimeoutException as exc:
-            raise SwarmUITimeoutError(f"SwarmUI timed out serving {path}") from exc
-        except httpx.TransportError as exc:
-            raise SwarmUIUnavailableError(f"SwarmUI is unreachable: {exc}") from exc
-        if response.is_error:
-            raise SwarmUIError(f"SwarmUI returned {response.status_code} for {path}")
-        return response.content
+            return (await self._get(path)).json()
+        except ValueError as exc:
+            raise SwarmUIError(f"SwarmUI returned no JSON for {path}") from exc
 
     async def open_generation(self, session_id: str, payload: dict[str, Any]) -> AsyncGenerator[dict[str, Any]]:
         """Connect to ``GenerateText2ImageWS`` and send the request, then return an iterator over its messages.
@@ -108,6 +108,18 @@ class SwarmUIClient:
             raise SwarmUIUnavailableError(f"SwarmUI closed the connection: {exc}") from exc
         finally:
             await socket.close()
+
+    async def _get(self, path: str) -> httpx.Response:
+        """GET a path outside SwarmUI's API, turning transport failures and error statuses into exceptions."""
+        try:
+            response = await self._http.get(f"/{path.lstrip('/')}")
+        except httpx.TimeoutException as exc:
+            raise SwarmUITimeoutError(f"SwarmUI timed out serving {path}") from exc
+        except httpx.TransportError as exc:
+            raise SwarmUIUnavailableError(f"SwarmUI is unreachable: {exc}") from exc
+        if response.is_error:
+            raise SwarmUIError(f"SwarmUI returned {response.status_code} for {path}")
+        return response
 
     async def _post(self, route: str, body: dict[str, Any]) -> dict[str, Any]:
         """POST to a SwarmUI API route, turning transport failures and ``error`` replies into exceptions."""

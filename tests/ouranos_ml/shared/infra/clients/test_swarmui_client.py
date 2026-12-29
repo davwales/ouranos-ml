@@ -282,6 +282,33 @@ async def test_fetch_file_when_transport_fails_should_raise(error, expected):
 
 
 @pytest.mark.asyncio
+async def test_comfy_when_called_should_get_the_route_through_the_passthrough():
+    # Arrange
+    paths = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append((request.method, request.url.path))
+        return httpx.Response(200, json={"devices": []})
+
+    # Act
+    response = await _client(handler).comfy("system_stats")
+
+    # Assert
+    assert response == {"devices": []}
+    assert paths == [("GET", "/ComfyBackendDirect/system_stats")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "reply", [httpx.Response(401, text="<html>"), httpx.Response(200, text="<html>")], ids=["refused", "not-json"]
+)
+async def test_comfy_when_reply_is_unusable_should_raise(reply):
+    # Act & Assert
+    with pytest.raises(SwarmUIError, match="ComfyBackendDirect/system_stats"):
+        await _client(lambda _: reply).comfy("system_stats")
+
+
+@pytest.mark.asyncio
 async def test_open_generation_when_connected_should_send_payload_and_yield_until_close_intention():
     # Arrange
     socket = _socket([{"status": {}}, {"image": "data:,"}, {"socket_intention": "close"}, {"status": {}}])
