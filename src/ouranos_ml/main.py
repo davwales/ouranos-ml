@@ -12,6 +12,7 @@ from ouranos_ml.features.images.router import images_router
 from ouranos_ml.features.models.router import models_router
 from ouranos_ml.features.plutus.router import plutus_router
 from ouranos_ml.features.responses.router import responses_router
+from ouranos_ml.shared.disconnect import CancelOnDisconnectMiddleware
 from ouranos_ml.shared.domain.core.settings import get_settings
 from ouranos_ml.shared.infra.openai.errors import register_openai_error_handler
 from ouranos_ml.shared.infra.swarmui.errors import register_swarmui_error_handler
@@ -26,7 +27,9 @@ app = FastAPI(
     description="OpenAI-compatible LLM, embeddings, and image generation proxies, plus Plutus financial forecasting.",
 )
 
-# Added last, so CORS wraps request logging and its JSON 500s get CORS headers too.
+# The last one added is the outermost. CORS wraps request logging, so its JSON 500s get CORS headers too, and request
+# logging wraps the disconnect handling, so cancelled requests are logged.
+app.add_middleware(CancelOnDisconnectMiddleware)
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(
     CORSMiddleware,
