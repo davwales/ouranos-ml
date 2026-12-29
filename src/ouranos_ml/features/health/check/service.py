@@ -4,7 +4,6 @@ from collections.abc import Awaitable, Callable
 import structlog
 
 from ouranos_ml.features.health.check.schemas import (
-    GpuCheckData,
     HealthCheck,
     HealthResponse,
     HealthStatus,
@@ -89,25 +88,6 @@ async def check_swarmui(timeout: float) -> HealthCheck:
     return HealthCheck(status=HealthStatus.HEALTHY, description="SwarmUI is reachable", data=data)
 
 
-def check_gpu() -> HealthCheck:
-    """Check if CUDA GPU is available."""
-    try:
-        import torch
-    except ImportError:
-        return HealthCheck(status=HealthStatus.NOT_CONFIGURED, description="PyTorch is not installed")
-
-    if torch.cuda.is_available():
-        device_count = torch.cuda.device_count()
-        gpu_data = GpuCheckData(device_count=device_count)
-        return HealthCheck(
-            status=HealthStatus.HEALTHY,
-            description=f"CUDA is available ({device_count} device(s))",
-            data=gpu_data.model_dump(by_alias=True),
-        )
-
-    return HealthCheck(status=HealthStatus.DEGRADED, description="CUDA not available — running on CPU")
-
-
 def check_plutus() -> HealthCheck:
     """Check if the default Plutus forecast model artifact loads.
 
@@ -146,7 +126,6 @@ def _in_thread(check: Callable[[], HealthCheck]) -> _Check:
 
 _CHECKS: dict[str, _Check] = {
     "llm": check_llm_backend,
-    "gpu": _in_thread(check_gpu),
     "swarmui": check_swarmui,
     "plutus": _in_thread(check_plutus),
 }

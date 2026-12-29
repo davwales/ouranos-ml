@@ -15,12 +15,6 @@ class HealthStatus(StrEnum):
     NOT_CONFIGURED = "not_configured"
 
 
-class GpuCheckData(BaseSchema):
-    """Structured data payload for the GPU health check."""
-
-    device_count: int
-
-
 class SwarmUICheckData(BaseSchema):
     """Structured data payload for the SwarmUI health check."""
 

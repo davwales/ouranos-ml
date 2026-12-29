@@ -191,8 +191,8 @@ Behavior that isn't obvious from reading one file.
 - `get_forecast_generator(model_name)` caches each model per process; `/health` loads only the default one. A failed load isn't cached and retries. A retrained model needs a restart.
 
 ### Health (`/health`)
-- Runs the `llm`, `gpu`, `swarmui` and `plutus` checks concurrently. Each is `async (timeout) -> HealthCheck`. The blocking ones run in a thread and ignore the timeout.
-- Aggregate: any `unhealthy` → unhealthy, else any `degraded` → degraded, else all `not_configured` → not_configured, else healthy. A check that raises counts as `unhealthy`. Checks themselves report optional backends (SwarmUI, Plutus, GPU on CPU) as `degraded`/`not_configured`, so those never mark the LLM features unhealthy.
+- Runs the `llm`, `swarmui` and `plutus` checks concurrently. Each is `async (timeout) -> HealthCheck`. The blocking ones run in a thread and ignore the timeout.
+- Aggregate: any `unhealthy` → unhealthy, else any `degraded` → degraded, else all `not_configured` → not_configured, else healthy. A check that raises counts as `unhealthy`. Checks themselves report optional backends (SwarmUI, Plutus) as `degraded`/`not_configured`, so those never mark the LLM features unhealthy.
 - Returns 503 only when the aggregate is unhealthy. Pantheon's health check treats any 2xx as healthy.
 - Pantheon polls continuously, so a check logs one `health check failed` warning when it enters failure and one `health check recovered` info when it recovers, with no traceback. There are two known gaps. Timeouts log nothing. A failing Plutus load logs the loader's own errors on every poll, because failed loads aren't cached.
 - The first Plutus probe pays the model load and doubles as warmup.
@@ -212,7 +212,7 @@ Behavior that isn't obvious from reading one file.
   - Manual telemetry covers what no instrumentation sees. Use `start_operation(name, attributes=..., metric_attributes=...)` from `ouranos_ml.shared.telemetry`, not a tracer of your own. It returns an `OperationSpan`: a span that records an `outcome` and a `<name>.duration` histogram when it ends. The outcome is `completed` with no error, `failed` for an `Exception` (exception recorded, ERROR status), and `interrupted` for any other `BaseException` (client disconnect, cancellation). Metric attributes become metric dimensions, so keep them low cardinality; plain attributes are span-only. Use it as a context manager, or, when the operation crosses calls, as `with op.activate():` (child spans nest) plus `op.end(error)` later. `end(..., record_metrics=False)` skips the metric.
   - Image generations are one `image_generation` operation: it starts in `_open`, so the SwarmUI lookups nest under it, and ends when `_generate` finishes. Stage changes are span events. Failures before the generation starts record no metric. Besides `image_generation.duration` there's `image_generation.wait_duration` (queue plus model load, with `image.model_loaded`) and `image_generation.images`, all keyed by `image.operation` and the resolved `image.model`. Plutus has `plutus.forecast` and `plutus.load_model` operations, both keyed by `plutus.model`.
   - The OTel API is a no-op without the SDK, so tests use `patch_operation_telemetry()` from `tests/ouranos_ml/shared/otel_mocks.py` (in-memory spans, mock duration histograms).
-  - Logs never go through OTel. Loki carries them, with the trace keys.
+  - Logs never go through OTel. Loki carries them, with the trace keys. The distro exports log events over OTLP by default, so the Dockerfile and `telemetry.env` set `OTEL_LOGS_EXPORTER=none`.
 
 ---
 
@@ -247,8 +247,8 @@ Tests mirror `src/` under `tests/`. Every operation gets up to three files in `t
 ## 8. Infrastructure
 
 - **Dependencies.** Versions live in `pyproject.toml` (`~=X.Y.Z` pins) and `uv.lock`. Dependabot owns bumps, so don't widen pins by hand. Only `dev` is a default group; Docker's `uv sync --no-dev` installs runtime deps only. `uv` is required, and the build backend is `uv_build`.
-- **PyTorch.** It comes from the explicit CUDA 13.2 index (`cu132`) on non-macOS. Its `nvidia-*` wheels carry the CUDA, cuDNN and NCCL libraries, so the container needs only the driver, which the NVIDIA runtime or CDI injects.
-- **Dockerfile.** Base image `python:3.12.*-slim-trixie` (keep it on `.python-version`'s minor), uv copied from a named stage. No CUDA or PyTorch base, since that would duplicate the venv's CUDA libraries. `NVIDIA_VISIBLE_DEVICES`/`NVIDIA_DRIVER_CAPABILITIES` are set, as CUDA base images do, so the NVIDIA runtime mounts the driver.
+- **PyTorch.** It comes from the explicit CPU index on non-macOS. Plutus is all that uses it, and v2 forecasts 500 sequences in about 20 ms on CPU, so CUDA's 4 GB of libraries aren't worth shipping. The GPU belongs to the LLM backend and SwarmUI.
+- **Dockerfile.** Base image `python:3.12.*-slim-trixie` (keep it on `.python-version`'s minor), uv copied from a named stage.
   - Deps are synced first (keyed on `pyproject.toml` + `uv.lock`), then `README.md`, `models/` and `src/` are copied as separate layers, so a code change rebuilds only the small trailing layers.
   - The venv is first on `PATH`.
   - `HEALTHCHECK` probes `/health` with the venv's Python, since the image has no curl. A 503 marks the container unhealthy. The published image is OCI, which drops `HEALTHCHECK`, so the quadlet repeats it as `HealthCmd`. Keep the two in sync.

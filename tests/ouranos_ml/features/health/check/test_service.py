@@ -1,4 +1,3 @@
-import sys
 import threading
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -8,7 +7,6 @@ from structlog.testing import capture_logs
 from ouranos_ml.features.health.check import service
 from ouranos_ml.features.health.check.schemas import HealthCheck, HealthStatus
 from ouranos_ml.features.health.check.service import (
-    check_gpu,
     check_llm_backend,
     check_plutus,
     check_swarmui,
@@ -333,48 +331,6 @@ async def test_check_swarmui_when_timeout_should_return_degraded():
     # Assert
     assert result.status == HealthStatus.DEGRADED
     assert "timed out" in result.description
-
-
-def test_check_gpu_when_cuda_available_should_return_healthy():
-    # Arrange
-    torch = pytest.importorskip("torch", reason="torch not available in this environment", exc_type=ImportError)
-
-    with (
-        patch.object(torch.cuda, "is_available", return_value=True),
-        patch.object(torch.cuda, "device_count", return_value=2),
-    ):
-        # Act
-        result = check_gpu()
-
-    # Assert
-    assert result.status == HealthStatus.HEALTHY
-    assert "CUDA is available" in result.description
-    assert result.data["device_count"] == 2
-
-
-def test_check_gpu_when_cuda_unavailable_should_return_degraded():
-    # Arrange
-    torch = pytest.importorskip("torch", reason="torch not available in this environment", exc_type=ImportError)
-
-    with patch.object(torch.cuda, "is_available", return_value=False):
-        # Act
-        result = check_gpu()
-
-    # Assert
-    assert result.status == HealthStatus.DEGRADED
-    assert "CPU" in result.description
-
-
-def test_check_gpu_when_torch_not_installed_should_return_not_configured(monkeypatch):
-    # Arrange
-    monkeypatch.setitem(sys.modules, "torch", None)
-
-    # Act
-    result = check_gpu()
-
-    # Assert
-    assert result.status == HealthStatus.NOT_CONFIGURED
-    assert "PyTorch" in result.description
 
 
 def test_check_plutus_when_model_loads_should_return_healthy_with_model_data():
