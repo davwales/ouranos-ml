@@ -1,5 +1,4 @@
 from ouranos_ml.features.health.check.schemas import (
-    GpuCheckData,
     HealthCheck,
     HealthResponse,
     HealthStatus,
@@ -34,24 +33,13 @@ def test_health_check_when_created_should_set_timestamp():
 
 def test_health_check_when_data_provided_should_serialize_data():
     # Arrange
-    check = HealthCheck(status=HealthStatus.HEALTHY, description="ok", data={"device_count": 1})
+    check = HealthCheck(status=HealthStatus.HEALTHY, description="ok", data={"model_name": "m"})
 
     # Act
     result = check.model_dump(by_alias=True)
 
     # Assert
-    assert result["data"] == {"device_count": 1}
-
-
-def test_gpu_check_data_when_serialized_should_use_field_names():
-    # Arrange
-    gpu_data = GpuCheckData(device_count=2)
-
-    # Act
-    result = gpu_data.model_dump(by_alias=True)
-
-    # Assert
-    assert result == {"device_count": 2}
+    assert result["data"] == {"model_name": "m"}
 
 
 def test_plutus_check_data_when_serialized_should_use_field_names():

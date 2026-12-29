@@ -37,10 +37,10 @@ def make_health_response(
         if checks is not None
         else {
             "llm": make_health_check(status=HealthStatus.HEALTHY, description="LLM backend is reachable"),
-            "gpu": make_health_check(
+            "plutus": make_health_check(
                 status=HealthStatus.HEALTHY,
-                description="GPU is available",
-                data={"device_count": 1},
+                description="Plutus model is loaded",
+                data={"model_name": "plutus-forecasting-v2", "sequence_length": 30},
             ),
         },
     )

@@ -1,7 +1,5 @@
 FROM ghcr.io/astral-sh/uv:0.13 AS uv
 
-# A plain Python base: the venv's torch wheels bring their own CUDA libraries (nvidia-* packages), and the container
-# runtime injects the driver, so a CUDA or PyTorch base image would only add a second, unused copy.
 FROM python:3.12.16-slim-trixie
 
 WORKDIR /app
@@ -21,14 +19,13 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 EXPOSE 8000
 ENV PYTHONUNBUFFERED=1
 ENV OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-# Ask the NVIDIA container runtime for the CUDA driver libraries; GPU-ready base images set these.
-ENV NVIDIA_VISIBLE_DEVICES=all
-ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility
+# Logs go to Loki. The distro would otherwise export log events over OTLP too.
+ENV OTEL_LOGS_EXPORTER=none
 # Run the synced venv directly: no uv process or startup re-sync, and `docker exec ... python` uses the venv.
 ENV PATH="/app/.venv/bin:$PATH"
 
 # The base image has no curl/wget, so probe with the venv's Python; urlopen raises on the 503 /health
-# returns when unhealthy. The start period covers the torch/CUDA import before uvicorn binds.
+# returns when unhealthy. The start period covers the torch import before uvicorn binds.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD ["/app/.venv/bin/python", "-c", "import os, urllib.request; urllib.request.urlopen('http://localhost:%s/health' % os.environ.get('PORT', '8000'), timeout=8)"]
 

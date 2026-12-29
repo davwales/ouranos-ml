@@ -37,7 +37,7 @@ For local development, `uv run dev` serves on `127.0.0.1` and reloads when files
 
 ```bash
 docker build -t ouranos-ml .
-docker run --gpus=all -d -p 8000:8000 ouranos-ml
+docker run -d -p 8000:8000 ouranos-ml
 ```
 
 ### Local telemetry
@@ -142,7 +142,7 @@ mkdir -p datasets && psql postgresql://psql:psql@localhost:5432/pantheon -c "\co
 uv run experiment plutus_forecasting --output-dir models/plutus-forecasting-v2
 ```
 
-It keeps complete 30-day windows (as pantheon sends them) whose median daily traded value reaches `--min-traded-value` (50M). It splits them by date: the last `--test-days` (42) window end days are held out, the `--val-days` (21) before them stop training early, and a gap of 8 days between splits keeps targets from leaking. A run takes a few minutes on a GPU. It writes `metrics.json`, which scores the held-out average price per horizon for the model, last value and the 3-day median:
+It keeps complete 30-day windows (as pantheon sends them) whose median daily traded value reaches `--min-traded-value` (50M). It splits them by date: the last `--test-days` (42) window end days are held out, the `--val-days` (21) before them stop training early, and a gap of 8 days between splits keeps targets from leaking. A run takes about 10 minutes on 8 CPU threads. It writes `metrics.json`, which scores the held-out average price per horizon for the model, last value and the 3-day median:
 
 - `median_error_pct` and `median_bias_pct`: of the predicted price against the realised one.
 - `direction_accuracy_pct`: on days the price moved.
