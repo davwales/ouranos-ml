@@ -52,6 +52,7 @@ Seven domains, twelve operations:
 ```
 src/ouranos_ml/shared/
 ├── utils.py                    # sse_response(events, named=, done=): every SSE endpoint's response
+├── disconnect.py               # CancelOnDisconnectMiddleware: stops working on a request once its client has gone (§4)
 ├── logging/                    # import from ouranos_ml.shared.logging (re-exports below)
 │   ├── config.py               # configure_logging(): structlog + stdlib, console + Loki
 │   ├── loki.py                 # LokiPushHandler: batched background push to Loki
@@ -116,6 +117,7 @@ Placement rules:
   | `/responses` | Named events (`event: <type>`) with `sequence_number`, no `[DONE]` |
   | `/images/generations`, `/images/edits`, `/images/animations` | Named events with `sequence_number`, no `[DONE]` |
 
+- **Disconnects.** `CancelOnDisconnectMiddleware` cancels a handler whose client leaves before the response starts: JSON requests, streams still opening, and requests queued for a low VRAM turn. The handler sees a `CancelledError`, so cleanup belongs in `finally`, `async with` or `except BaseException`, never in `except Exception`. The request is logged with status 499. Once a stream has started, `sse_response` handles the disconnect.
 - **OpenAPI.** Endpoints that return JSON *or* SSE register with `response_model=None` and document the 200 through `responses={200: {"model": ..., "content": {"text/event-stream": ...}}}`, with event shapes in prose. JSON-only endpoints use the return annotation.
 - **Errors.** Handlers are registered app-wide in `main.py`. Endpoint tests that exercise upstream failures must register the matching handler on their local `app`.
 

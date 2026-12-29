@@ -206,7 +206,12 @@ async def _open(request: ImageRequest, init: InitImage | None, animation: Animat
                 for lora, found in zip(request.loras, lora_descriptions, strict=True)
             ]
             payload = _build_payload(request, image_model, resolve_defaults(image_description), loras, init, animation)
-            messages = await client.open_generation(session_id, payload)
+            try:
+                messages = await client.open_generation(session_id, payload)
+            except asyncio.CancelledError:
+                # The client left while the request was being sent, so SwarmUI may already be generating.
+                _interrupt_in_background(client, session_id, model)
+                raise
     except BaseException as exc:
         # The HTTP status already counts these, and the requested model name must not become a metric dimension.
         telemetry.end(exc, record_metrics=False)
@@ -386,7 +391,7 @@ async def _generate(generation: _Generation, translator: "_Translator") -> Async
         raise
     finally:
         if not completed:
-            _interrupt_in_background(generation)
+            _interrupt_in_background(generation.client, generation.session_id, generation.model)
         generation.telemetry.set_attributes({"image.count": translator.count})
         # Closing the stream after the final event still counts as completed.
         generation.telemetry.end(None if completed else error)
@@ -394,15 +399,15 @@ async def _generate(generation: _Generation, translator: "_Translator") -> Async
             _image_counter.add(translator.count, generation.telemetry.metric_attributes)
 
 
-def _interrupt_in_background(generation: _Generation) -> None:
-    """Interrupt the generation without awaiting, since the caller may itself be mid-cancellation."""
+def _interrupt_in_background(client: SwarmUIClient, session_id: str, model: str) -> None:
+    """Interrupt the session's generation without awaiting, since the caller may itself be mid-cancellation."""
 
     async def _interrupt() -> None:
         try:
-            await generation.client.interrupt(generation.session_id)
-            logger.info("image generation interrupted", model=generation.model)
+            await client.interrupt(session_id)
+            logger.info("image generation interrupted", model=model)
         except Exception:
-            logger.warning("image generation interrupt failed", model=generation.model, exc_info=True)
+            logger.warning("image generation interrupt failed", model=model, exc_info=True)
 
     task = asyncio.create_task(_interrupt())
     _background_tasks.add(task)

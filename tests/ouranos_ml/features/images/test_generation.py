@@ -409,6 +409,22 @@ async def test_open_stream_when_caller_stops_early_should_interrupt_generation()
 
 
 @pytest.mark.asyncio
+async def test_handle_when_cancelled_while_sending_the_request_should_interrupt_generation():
+    # Arrange
+    client = make_swarmui_client()
+    client.open_generation.side_effect = asyncio.CancelledError
+
+    # Act
+    with patch(GET_CLIENT, return_value=client), patch(GET_SETTINGS, return_value=_settings()):
+        with pytest.raises(asyncio.CancelledError):
+            await handle(make_generate_images_request())
+    await _drain_interrupts()
+
+    # Assert
+    client.interrupt.assert_awaited_once_with("session-1")
+
+
+@pytest.mark.asyncio
 async def test_open_stream_when_generation_completes_should_not_interrupt():
     # Arrange
     client = make_swarmui_client()
